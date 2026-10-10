@@ -61,6 +61,32 @@ function markdownFor(data: Data): string {
   } else {
     lines.push("_暂无便签_", "");
   }
+  lines.push("## 习惯打卡", "");
+  if (data.habits.length) {
+    for (const habit of data.habits) {
+      const current = habit.rules[habit.rules.length - 1];
+      const records = data.habit_records.filter((record) => record.habit_id === habit.id);
+      const completed = records.filter((record) => record.completed_at).length;
+      lines.push(`### ${escapeMarkdown(habit.title)}${habit.archived ? "（已停用）" : ""}`, "");
+      lines.push(`目标：${escapeMarkdown(String(current?.metric.target || ""))} ${escapeMarkdown(current?.metric.unit || "")}`, `周期：${escapeMarkdown(current?.schedule.kind || "")}`, `已完成记录：${completed} 条`, "");
+      if (records.length) {
+        lines.push(...records.sort((a, b) => a.scheduled_date.localeCompare(b.scheduled_date)).map((record) => `- ${record.scheduled_date}：${record.value} ${record.metric.unit}${record.is_backfill ? " · 补打" : ""}`), "");
+      }
+    }
+  } else {
+    lines.push("_暂无习惯_", "");
+  }
+  lines.push("## 作息打卡", "");
+  if (data.sleep_plans.length) {
+    for (const plan of data.sleep_plans) {
+      lines.push(`### ${escapeMarkdown(plan.title)}${plan.archived ? "（已停用）" : ""}`, `目标：${plan.bedtime} 入睡 · ${plan.wake_time} 起床`, "");
+      const records = data.sleep_records.filter((record) => record.plan_id === plan.id).sort((a, b) => a.sleep_date.localeCompare(b.sleep_date));
+      if (records.length) lines.push(...records.map((record) => `- ${record.sleep_date}：${record.fell_asleep_at || "—"} → ${record.woke_at || "—"}${record.is_backfill ? " · 补录" : ""}${record.note ? ` · ${escapeMarkdown(record.note)}` : ""}`), "");
+      else lines.push("_暂无作息记录_", "");
+    }
+  } else {
+    lines.push("_暂无作息项目_", "");
+  }
   return lines.join("\n");
 }
 
@@ -74,6 +100,10 @@ function jsonFor(data: Data): string {
       tasks: data.tasks,
       projects: data.projects,
       notes: data.notes,
+      habits: data.habits,
+      habit_records: data.habit_records,
+      sleep_plans: data.sleep_plans,
+      sleep_records: data.sleep_records,
       settings: data.settings,
     },
   }, null, 2);
@@ -135,7 +165,7 @@ export function openExportPanel(data: Data): void {
       ),
       el("button", { class: "cli-path-close", type: "button", "aria-label": "关闭导出面板", onclick: close }, "×"),
     ),
-    el("p", { class: "export-description" }, "导出任务、项目、桌面便签和必要设置。撤销历史不会包含在工作区导出中。"),
+    el("p", { class: "export-description" }, "导出任务、项目、习惯、作息、打卡记录、桌面便签和必要设置。撤销历史不会包含在工作区导出中。"),
     el("label", { class: "export-field" }, el("span", {}, "格式"), format),
     el("div", { class: "export-actions" },
       el("button", { class: "tp-btn", type: "button", onclick: close }, "取消"),

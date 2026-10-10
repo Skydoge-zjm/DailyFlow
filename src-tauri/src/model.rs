@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-pub const DATA_VERSION: u32 = 3;
+pub const DATA_VERSION: u32 = 5;
 static ID_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
@@ -135,6 +135,137 @@ pub enum WidgetPolicy {
     #[serde(alias = "laststate", alias = "last-state")]
     LastState,
     Manual,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum HabitMetricKind {
+    #[default]
+    Count,
+    Duration,
+    Event,
+}
+
+impl HabitMetricKind {
+    pub fn parse(value: &str) -> Result<Self, String> {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "count" | "quantity" | "number" | "数量" | "次数" => Ok(Self::Count),
+            "duration" | "time" | "时长" | "分钟" => Ok(Self::Duration),
+            "event" | "check" | "boolean" | "事件" | "完成" => Ok(Self::Event),
+            other => Err(format!(
+                "无效打卡指标: {} (可选 event/count/duration)",
+                other
+            )),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum HabitSchedule {
+    Daily,
+    EveryNDays { interval: u32 },
+    Weekdays { days: Vec<u8> },
+    Monthly { day: u32 },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct HabitMetric {
+    pub kind: HabitMetricKind,
+    pub target: f64,
+    pub unit: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct HabitRule {
+    pub effective_from: String,
+    pub start_date: String,
+    pub schedule: HabitSchedule,
+    pub metric: HabitMetric,
+    pub active: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Habit {
+    pub id: String,
+    pub title: String,
+    pub notes: String,
+    pub rules: Vec<HabitRule>,
+    pub reminders: Vec<String>,
+    pub archived: bool,
+    pub created_at: String,
+    pub updated_at: String,
+    #[serde(default)]
+    pub reminder_deliveries: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct HabitRecord {
+    pub id: String,
+    pub habit_id: String,
+    pub scheduled_date: String,
+    pub value: f64,
+    pub metric: HabitMetric,
+    pub recorded_at: String,
+    pub completed_at: Option<String>,
+    pub is_backfill: bool,
+    pub entries: Vec<HabitRecordEntry>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct HabitRecordEntry {
+    pub value: f64,
+    pub recorded_at: String,
+    pub is_backfill: bool,
+    pub note: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct SleepPlan {
+    pub id: String,
+    pub title: String,
+    pub bedtime: String,
+    pub wake_time: String,
+    #[serde(default = "default_sleep_rollover_hour")]
+    pub rollover_hour: u8,
+    #[serde(default)]
+    pub bedtime_reminders: Vec<String>,
+    #[serde(default)]
+    pub wake_reminders: Vec<String>,
+    #[serde(default)]
+    pub archived: bool,
+    pub created_at: String,
+    pub updated_at: String,
+    #[serde(default)]
+    pub reminder_deliveries: Vec<String>,
+}
+
+fn default_sleep_rollover_hour() -> u8 {
+    6
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct SleepRecord {
+    pub id: String,
+    pub plan_id: String,
+    pub sleep_date: String,
+    #[serde(default)]
+    pub fell_asleep_at: Option<String>,
+    #[serde(default)]
+    pub woke_at: Option<String>,
+    #[serde(default)]
+    pub note: String,
+    #[serde(default)]
+    pub is_backfill: bool,
+    pub created_at: String,
+    pub updated_at: String,
 }
 
 fn default_onboarding_completed() -> bool {
@@ -511,6 +642,14 @@ pub struct Data {
     pub notes: Vec<Note>,
     #[serde(default)]
     pub settings: Settings,
+    #[serde(default)]
+    pub habits: Vec<Habit>,
+    #[serde(default)]
+    pub habit_records: Vec<HabitRecord>,
+    #[serde(default)]
+    pub sleep_plans: Vec<SleepPlan>,
+    #[serde(default)]
+    pub sleep_records: Vec<SleepRecord>,
     /// 最近一次可撤销操作的前置快照（None = 无可撤销）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub undo: Option<UndoEntry>,
@@ -529,6 +668,14 @@ pub struct UiData {
     pub notes: Vec<Note>,
     #[serde(default)]
     pub settings: Settings,
+    #[serde(default)]
+    pub habits: Vec<Habit>,
+    #[serde(default)]
+    pub habit_records: Vec<HabitRecord>,
+    #[serde(default)]
+    pub sleep_plans: Vec<SleepPlan>,
+    #[serde(default)]
+    pub sleep_records: Vec<SleepRecord>,
 }
 
 #[derive(Clone, Serialize)]
@@ -538,6 +685,10 @@ pub struct UiSnapshot<'a> {
     pub projects: &'a [Project],
     pub notes: &'a [Note],
     pub settings: &'a Settings,
+    pub habits: &'a [Habit],
+    pub habit_records: &'a [HabitRecord],
+    pub sleep_plans: &'a [SleepPlan],
+    pub sleep_records: &'a [SleepRecord],
 }
 
 impl From<Data> for UiData {
@@ -548,6 +699,10 @@ impl From<Data> for UiData {
             projects: data.projects,
             notes: data.notes,
             settings: data.settings,
+            habits: data.habits,
+            habit_records: data.habit_records,
+            sleep_plans: data.sleep_plans,
+            sleep_records: data.sleep_records,
         }
     }
 }
@@ -564,6 +719,10 @@ impl Default for Data {
             projects: Vec::new(),
             notes: Vec::new(),
             settings: Settings::default(),
+            habits: Vec::new(),
+            habit_records: Vec::new(),
+            sleep_plans: Vec::new(),
+            sleep_records: Vec::new(),
             undo: None,
         }
     }
@@ -577,11 +736,19 @@ impl Data {
             projects: &self.projects,
             notes: &self.notes,
             settings: &self.settings,
+            habits: &self.habits,
+            habit_records: &self.habit_records,
+            sleep_plans: &self.sleep_plans,
+            sleep_records: &self.sleep_records,
         }
     }
 
     pub fn affects_ui_except_tasks(&self, other: &Self) -> bool {
         self.projects != other.projects
+            || self.habits != other.habits
+            || self.habit_records != other.habit_records
+            || self.sleep_plans != other.sleep_plans
+            || self.sleep_records != other.sleep_records
             || self.notes.len() != other.notes.len()
             || self.notes.iter().zip(&other.notes).any(|(left, right)| {
                 left.id != right.id
@@ -618,6 +785,18 @@ impl Data {
     pub fn note_mut(&mut self, id: &str) -> Option<&mut Note> {
         self.notes.iter_mut().find(|n| n.id == id)
     }
+    pub fn habit(&self, id: &str) -> Option<&Habit> {
+        self.habits.iter().find(|habit| habit.id == id)
+    }
+    pub fn habit_mut(&mut self, id: &str) -> Option<&mut Habit> {
+        self.habits.iter_mut().find(|habit| habit.id == id)
+    }
+    pub fn sleep_plan(&self, id: &str) -> Option<&SleepPlan> {
+        self.sleep_plans.iter().find(|plan| plan.id == id)
+    }
+    pub fn sleep_plan_mut(&mut self, id: &str) -> Option<&mut SleepPlan> {
+        self.sleep_plans.iter_mut().find(|plan| plan.id == id)
+    }
 
     pub fn gen_id(prefix: &str) -> String {
         // 6 位短标识；单进程计数器避免相同时间片内重复使用同一随机序列。
@@ -645,6 +824,16 @@ impl Data {
             if !self.tasks.iter().any(|task| task.id == candidate)
                 && !self.projects.iter().any(|project| project.id == candidate)
                 && !self.notes.iter().any(|note| note.id == candidate)
+                && !self.habits.iter().any(|habit| habit.id == candidate)
+                && !self
+                    .habit_records
+                    .iter()
+                    .any(|record| record.id == candidate)
+                && !self.sleep_plans.iter().any(|plan| plan.id == candidate)
+                && !self
+                    .sleep_records
+                    .iter()
+                    .any(|record| record.id == candidate)
             {
                 return candidate;
             }

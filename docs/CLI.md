@@ -48,6 +48,57 @@ dailyflow task clear-done [date]  # 清理已完成
 - 四象限含义：`q1` 重要且紧急、`q2` 重要不紧急、`q3` 不重要但紧急、`q4` 不重要不紧急。旧任务默认 `q2`。
 - `created_at`/`completed_at` 为**本地时间**（无时区后缀），格式 `YYYY-MM-DDTHH:MM:SS`。
 
+### 习惯打卡
+
+打卡习惯独立于任务。事件型习惯（如睡觉、吃药）只记录完成/未完成，无需目标和单位。数量和时长习惯需要设置目标值；达到目标才算完成，低于目标但大于 0 会记录为部分完成，不计入连续记录。
+
+```bash
+dailyflow habit add "喝水" --metric count --target 8 --unit 杯 \
+  --schedule daily --remind 10:00,14:00,18:00
+dailyflow habit add "阅读" --metric duration --target 30 --unit 分钟 \
+  --schedule weekdays:1,3,5 --start today
+dailyflow habit add "睡觉" --metric event --schedule daily --remind 23:00
+dailyflow habit list [--archived]
+dailyflow habit today [date]
+dailyflow habit check <id> [--value N] [--date D] [--note S]
+dailyflow habit uncheck <id> [--date D]
+dailyflow habit history <id> [--from D] [--to D]
+dailyflow habit edit <id> [--title S] [--metric event|count|duration] [--target N] \
+  [--unit U] [--schedule R] [--start D] [--remind T,T] [--notes S]
+dailyflow habit archive <id>
+dailyflow habit delete <id>
+dailyflow habit unarchive <id>
+```
+
+- `--schedule` 支持 `daily`、`every:N`、`weekdays:1,3,5`、`monthly:31`。每月不存在指定日期时跳过该月。
+- `habit check` 指定过去的计划日期时会保留实际打卡时间并标记为补打；同一计划日重复执行会更新完成值，并保留每次输入记录。
+- 历史统计同时提供正常连续和含补打连续；周期、目标或启停状态的修改从次日生效，历史计划不重算。
+- 每个习惯可以配置多个提醒时间；当天达到目标后，剩余提醒自动取消。提醒由运行中的桌面应用发送。
+- 事件型执行 `habit check <id>` 即完成，`habit uncheck <id>` 撤销；数量和时长类型必须提供 `--value`。事件型只允许 0/1，不存在部分完成。
+
+### 作息打卡
+
+作息记录以入睡日期归档。凌晨 06:00 前开始的睡眠默认归入前一天晚上，支持跨午夜和补录。
+
+```bash
+dailyflow sleep add "夜间作息" --bedtime 23:00 --wake 07:00 \
+  --remind-bedtime 22:30 --remind-wake 07:00
+dailyflow sleep list
+dailyflow sleep today [date]
+dailyflow sleep start <id> [--date D]
+dailyflow sleep wake <id> [--date D]
+dailyflow sleep log <id> --date D --asleep YYYY-MM-DDTHH:MM \
+  --wake YYYY-MM-DDTHH:MM [--note S]
+dailyflow sleep history <id> [--from D] [--to D]
+dailyflow sleep edit <id> [--title S] [--bedtime HH:MM] [--wake HH:MM]
+dailyflow sleep archive|unarchive <id>
+dailyflow sleep delete <id>
+```
+
+- `sleep start` 记录实际入睡时间，`sleep wake` 记录起床时间；两者都有时才算完成。
+- `sleep log` 用于补录完整睡眠区间，系统会计算睡眠时长并保留备注。
+- 作息提醒使用系统通知；作息项目可以分别设置入睡提醒和起床提醒。
+
 ### 项目
 
 ```bash

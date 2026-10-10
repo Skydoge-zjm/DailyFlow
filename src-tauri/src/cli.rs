@@ -46,6 +46,8 @@ fn print_help_text() {
     let commands = help["commands"].as_object().expect("help commands object");
     let sections = [
         ("任务与日程", "task "),
+        ("习惯打卡", "habit "),
+        ("作息打卡", "sleep "),
         ("项目", "project "),
         ("便签", "note "),
         ("悬浮窗", "widget "),
@@ -375,6 +377,165 @@ pub fn dispatch_legacy(ctx: &Ctx, args: &[String]) -> Result<Value, String> {
             }
         }
 
+        // ---------------- habits ----------------
+        "habit" | "habits" => {
+            let sub = need(rest, 0, "habit 子命令")?.to_lowercase();
+            let r = &rest[1..];
+            let value_flags = match sub.as_str() {
+                "add" => &[
+                    "metric", "target", "unit", "schedule", "start", "remind", "notes",
+                ][..],
+                "edit" => &[
+                    "title", "metric", "target", "unit", "schedule", "start", "remind", "notes",
+                ][..],
+                "check" => &["date", "value", "note"][..],
+                "uncheck" => &["date"][..],
+                "history" => &["from", "to"][..],
+                _ => &[][..],
+            };
+            let boolean_flags = match sub.as_str() {
+                "list" | "ls" => &["archived"][..],
+                _ => &[][..],
+            };
+            validate_flags(r, value_flags, boolean_flags)?;
+            let (min_positionals, max_positionals) = match sub.as_str() {
+                "add" | "edit" | "check" | "uncheck" | "archive" | "unarchive" => (1, 1),
+                "history" => (1, 1),
+                "today" => (0, 1),
+                "list" | "ls" => (0, 0),
+                _ => (0, 0),
+            };
+            validate_positional_count(
+                r,
+                value_flags,
+                boolean_flags,
+                min_positionals,
+                max_positionals,
+            )?;
+            match sub.as_str() {
+                "add" => ctx.habit_add(crate::domain::HabitAddInput {
+                    title: need(r, 0, "名称")?,
+                    metric: flag(r, "metric").unwrap_or_else(|| "count".into()),
+                    target: flag(r, "target").unwrap_or_default(),
+                    unit: flag(r, "unit").unwrap_or_else(|| "次".into()),
+                    schedule: flag(r, "schedule").unwrap_or_else(|| "daily".into()),
+                    start: flag(r, "start").unwrap_or_default(),
+                    reminders: flag(r, "remind").unwrap_or_default(),
+                    notes: flag(r, "notes").unwrap_or_default(),
+                }),
+                "list" | "ls" => ctx.habit_list(has_flag(r, "archived")),
+                "today" => ctx.habit_today(&opt_positional(r, 0).unwrap_or_default()),
+                "check" => ctx.habit_check(
+                    &need(r, 0, "习惯ID")?,
+                    &flag(r, "date").unwrap_or_default(),
+                    flag(r, "value")
+                        .map(|value| {
+                            value
+                                .parse::<f64>()
+                                .map_err(|_| "--value 必须是数字".to_string())
+                        })
+                        .transpose()?,
+                    &flag(r, "note").unwrap_or_default(),
+                ),
+                "uncheck" => {
+                    ctx.habit_uncheck(&need(r, 0, "习惯ID")?, &flag(r, "date").unwrap_or_default())
+                }
+                "history" => ctx.habit_history(
+                    &need(r, 0, "习惯ID")?,
+                    &flag(r, "from").unwrap_or_default(),
+                    &flag(r, "to").unwrap_or_default(),
+                ),
+                "edit" => ctx.habit_edit(
+                    &need(r, 0, "习惯ID")?,
+                    crate::domain::HabitEditPatchOwned {
+                        title: flag(r, "title"),
+                        metric: flag(r, "metric"),
+                        target: flag(r, "target"),
+                        unit: flag(r, "unit"),
+                        schedule: flag(r, "schedule"),
+                        start: flag(r, "start"),
+                        reminders: flag(r, "remind"),
+                        notes: flag(r, "notes"),
+                    },
+                ),
+                "archive" | "unarchive" => {
+                    ctx.habit_archive(&need(r, 0, "习惯ID")?, sub == "archive")
+                }
+                "delete" | "del" => ctx.habit_delete(&need(r, 0, "习惯ID")?),
+                other => Err(format!("未知 habit 子命令: {} (见 help)", other)),
+            }
+        }
+
+        // ---------------- sleep / routine ----------------
+        "sleep" | "routine" => {
+            let sub = need(rest, 0, "sleep 子命令")?.to_lowercase();
+            let r = &rest[1..];
+            let value_flags = match sub.as_str() {
+                "add" => &["bedtime", "wake", "remind-bedtime", "remind-wake"][..],
+                "edit" => &["title", "bedtime", "wake", "remind-bedtime", "remind-wake"][..],
+                "start" | "wake" => &["date"][..],
+                "log" => &["date", "asleep", "wake", "note"][..],
+                "history" => &["from", "to"][..],
+                _ => &[][..],
+            };
+            let boolean_flags = match sub.as_str() {
+                "list" | "ls" => &["archived"][..],
+                _ => &[][..],
+            };
+            validate_flags(r, value_flags, boolean_flags)?;
+            let (min, max) = match sub.as_str() {
+                "add" | "edit" | "start" | "wake" | "log" | "archive" | "unarchive" => (1, 1),
+                "history" | "today" => (0, 1),
+                "list" | "ls" => (0, 0),
+                _ => (0, 0),
+            };
+            validate_positional_count(r, value_flags, boolean_flags, min, max)?;
+            match sub.as_str() {
+                "add" => ctx.sleep_add(crate::domain::SleepAddInput {
+                    title: need(r, 0, "名称")?,
+                    bedtime: flag(r, "bedtime").ok_or_else(|| "缺少参数: --bedtime".to_string())?,
+                    wake_time: flag(r, "wake").ok_or_else(|| "缺少参数: --wake".to_string())?,
+                    bedtime_reminders: flag(r, "remind-bedtime").unwrap_or_default(),
+                    wake_reminders: flag(r, "remind-wake").unwrap_or_default(),
+                }),
+                "list" | "ls" => ctx.sleep_list(has_flag(r, "archived")),
+                "today" => ctx.sleep_today(&opt_positional(r, 0).unwrap_or_default()),
+                "start" => {
+                    ctx.sleep_start(&need(r, 0, "作息ID")?, &flag(r, "date").unwrap_or_default())
+                }
+                "wake" => {
+                    ctx.sleep_wake(&need(r, 0, "作息ID")?, &flag(r, "date").unwrap_or_default())
+                }
+                "log" => ctx.sleep_log(
+                    &need(r, 0, "作息ID")?,
+                    &flag(r, "date").ok_or_else(|| "缺少参数: --date".to_string())?,
+                    &flag(r, "asleep").ok_or_else(|| "缺少参数: --asleep".to_string())?,
+                    &flag(r, "wake").ok_or_else(|| "缺少参数: --wake".to_string())?,
+                    &flag(r, "note").unwrap_or_default(),
+                ),
+                "history" => ctx.sleep_history(
+                    &need(r, 0, "作息ID")?,
+                    &flag(r, "from").unwrap_or_default(),
+                    &flag(r, "to").unwrap_or_default(),
+                ),
+                "edit" => ctx.sleep_edit(
+                    &need(r, 0, "作息ID")?,
+                    crate::domain::SleepEditPatchOwned {
+                        title: flag(r, "title"),
+                        bedtime: flag(r, "bedtime"),
+                        wake_time: flag(r, "wake"),
+                        bedtime_reminders: flag(r, "remind-bedtime"),
+                        wake_reminders: flag(r, "remind-wake"),
+                    },
+                ),
+                "archive" | "unarchive" => {
+                    ctx.sleep_archive(&need(r, 0, "作息ID")?, sub == "archive")
+                }
+                "delete" | "del" => ctx.sleep_delete(&need(r, 0, "作息ID")?),
+                other => Err(format!("未知 sleep 子命令: {} (见 help)", other)),
+            }
+        }
+
         // ---------------- projects ----------------
         "project" | "projects" => {
             let sub = need(rest, 0, "project 子命令")?.to_lowercase();
@@ -572,6 +733,25 @@ fn help_json_value() -> Value {
             "task move <id> <date>": "改期",
             "task goals": "列出所有长期任务",
             "task clear-done [date]": "清理已完成任务",
+            "habit add <title> [--metric event|count|duration] [--target N] [--unit U] [--schedule daily|every:N|weekdays:1,3,5|monthly:31] [--start D] [--remind HH:MM,HH:MM] [--notes S]": "创建一个独立打卡习惯；event 类型只记录完成/未完成。",
+            "habit list [--archived]": "列出习惯；默认只显示启用中的习惯。",
+            "habit today [date]": "列出某天计划打卡的习惯和状态。",
+            "habit check <id> [--value N] [--date D] [--note S]": "记录今天或过去计划日的完成值；event 类型省略 value 即完成，过去日期会标记为补打。",
+            "habit uncheck <id> [--date D]": "撤销某个计划日的打卡记录。",
+            "habit history <id> [--from D] [--to D]": "查看习惯历史、补打记录和连续统计。",
+            "habit edit <id> [--title S] [--metric event|count|duration] [--target N] [--unit U] [--schedule R] [--start D] [--remind T,T] [--notes S]": "修改习惯；周期与目标从次日生效，历史保留。",
+            "habit archive|unarchive <id>": "停用或恢复习惯，并保留历史数据。",
+            "habit delete <id>": "删除习惯及其打卡记录。",
+            "sleep add <title> --bedtime HH:MM --wake HH:MM [--remind-bedtime T,T] [--remind-wake T,T]": "创建作息项目。",
+            "sleep list [--archived]": "列出作息项目。",
+            "sleep today [date]": "查看某个作息日的入睡、起床和状态。",
+            "sleep start <id> [--date D]": "开始记录入睡时间；凌晨 rollover 之前归入前一晚。",
+            "sleep wake <id> [--date D]": "记录起床时间并完成本次作息。",
+            "sleep log <id> --date D --asleep DATETIME --wake DATETIME [--note S]": "补录一段跨午夜睡眠记录。",
+            "sleep history <id> [--from D] [--to D]": "查看作息历史。",
+            "sleep edit <id> [--title S] [--bedtime HH:MM] [--wake HH:MM] [--remind-bedtime T,T] [--remind-wake T,T]": "编辑作息项目。",
+            "sleep archive|unarchive <id>": "停用或恢复作息项目。",
+            "sleep delete <id>": "删除作息项目及其睡眠记录。",
             "project add <name> [--description S]": "创建项目",
             "project list [--archived]": "列出项目；--archived 同时显示归档项目",
             "project get <id>": "查看项目及其任务树数据",

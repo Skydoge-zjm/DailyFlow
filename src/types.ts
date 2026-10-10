@@ -3,6 +3,84 @@ export type TaskKind = "normal" | "deadline" | "goal";
 export type RepeatRule = "none" | "daily" | "weekly" | "monthly";
 export type Quadrant = "q1" | "q2" | "q3" | "q4";
 
+export type HabitMetricKind = "count" | "duration" | "event";
+export type HabitSchedule =
+  | { kind: "daily" }
+  | { kind: "every_n_days"; interval: number }
+  | { kind: "weekdays"; days: number[] }
+  | { kind: "monthly"; day: number };
+
+export interface HabitMetric {
+  kind: HabitMetricKind;
+  target: number;
+  unit: string;
+}
+
+export interface HabitRule {
+  effective_from: string;
+  start_date: string;
+  schedule: HabitSchedule;
+  metric: HabitMetric;
+  active: boolean;
+}
+
+export interface Habit {
+  id: string;
+  title: string;
+  notes: string;
+  rules: HabitRule[];
+  reminders: string[];
+  archived: boolean;
+  created_at: string;
+  updated_at: string;
+  reminder_deliveries?: string[];
+}
+
+export interface HabitRecordEntry {
+  value: number;
+  recorded_at: string;
+  is_backfill: boolean;
+  note: string;
+}
+
+export interface HabitRecord {
+  id: string;
+  habit_id: string;
+  scheduled_date: string;
+  value: number;
+  metric: HabitMetric;
+  recorded_at: string;
+  completed_at: string | null;
+  is_backfill: boolean;
+  entries: HabitRecordEntry[];
+}
+
+export interface SleepPlan {
+  id: string;
+  title: string;
+  bedtime: string;
+  wake_time: string;
+  rollover_hour: number;
+  bedtime_reminders: string[];
+  wake_reminders: string[];
+  archived: boolean;
+  created_at: string;
+  updated_at: string;
+  reminder_deliveries?: string[];
+}
+
+export interface SleepRecord {
+  id: string;
+  plan_id: string;
+  sleep_date: string;
+  fell_asleep_at: string | null;
+  woke_at: string | null;
+  note: string;
+  is_backfill: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface Project {
   id: string;
   name: string;
@@ -74,6 +152,10 @@ export interface Data {
   projects: Project[];
   notes: Note[];
   settings: Settings;
+  habits: Habit[];
+  habit_records: HabitRecord[];
+  sleep_plans: SleepPlan[];
+  sleep_records: SleepRecord[];
 }
 
 export interface SyncStatus {

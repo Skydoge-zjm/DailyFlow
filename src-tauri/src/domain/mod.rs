@@ -72,11 +72,17 @@ impl Ctx {
     }
 }
 
+mod habit;
 mod note;
 mod project;
 mod queries;
 mod settings;
+mod sleep;
 mod task;
+
+pub use habit::HabitAddInput;
+pub use habit::HabitEditPatchOwned;
+pub use sleep::{SleepAddInput, SleepEditPatchOwned};
 fn optional_link_id(value: &str) -> Option<String> {
     let value = value.trim();
     if value.is_empty() || matches!(value.to_ascii_lowercase().as_str(), "none" | "off" | "null") {

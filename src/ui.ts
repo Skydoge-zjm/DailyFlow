@@ -13,19 +13,20 @@ import { dayProgress, buildProgressMeter } from "./ui-metrics.ts";
 import { taskItem } from "./ui-task-card.ts";
 import { weekCal } from "./ui-calendar.ts";
 import { openExportPanel } from "./export-panel.ts";
+import { checkinDaySummary, isSleepCheckinView, renderCheckin } from "./ui-habits.ts";
 
 export { el, openTaskEditor };
 export type { RenderOpts };
 
 const WD = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
 let taskSearch = "";
-type WorkspaceMode = "day" | "projects" | "matrix";
+type WorkspaceMode = "day" | "projects" | "matrix" | "habits";
 let taskView: WorkspaceMode = "day";
 let taskFilter: TaskFilter = "all";
 let showArchivedProjects = false;
 
 export function handleWorkspaceShortcut(index: number): void {
-  const modes: WorkspaceMode[] = ["day", "projects", "matrix"];
+  const modes: WorkspaceMode[] = ["day", "projects", "matrix", "habits"];
   const next = modes[index - 1];
   if (!next) return;
   taskView = next;
@@ -40,6 +41,7 @@ function fmtDate(d: Date): string {
 export function renderApp(root: HTMLElement, opts: RenderOpts, preserveChrome = false): void {
   const searchFocused = document.activeElement?.classList.contains("task-search");
   const searchCaret = searchFocused ? (document.activeElement as HTMLInputElement).selectionStart : null;
+  const previousTopbar = preserveChrome ? root.querySelector<HTMLElement>(".topbar") : null;
   const previousStatusbar = preserveChrome ? root.querySelector<HTMLElement>(".statusbar") : null;
   document.body.classList.add("modern-ui");
   root.classList.add("modern-app");
@@ -58,8 +60,9 @@ export function renderApp(root: HTMLElement, opts: RenderOpts, preserveChrome = 
   const sel = new Date(selectedDate + "T00:00:00");
   const dayCount = data.tasks.filter((t) => t.date === selectedDate && t.kind !== "goal").length;
   const doneCount = data.tasks.filter((t) => t.date === selectedDate && t.kind !== "goal" && t.done).length;
-  const progress = dayProgress(data, selectedDate);
-  const progressMeter = buildProgressMeter(progress, doneCount, dayCount);
+  const habitSummary = checkinDaySummary(data, selectedDate);
+  const progress = taskView === "habits" ? habitSummary.progress : dayProgress(data, selectedDate);
+  const progressMeter = buildProgressMeter(progress, taskView === "habits" ? habitSummary.complete : doneCount, taskView === "habits" ? habitSummary.planned : dayCount);
   const topbar = el(
     "header",
     { class: "topbar" },
@@ -199,6 +202,7 @@ export function renderApp(root: HTMLElement, opts: RenderOpts, preserveChrome = 
     ["day", "时间", "按时间安排执行"],
     ["projects", "项目", "按项目推进结果"],
     ["matrix", "重要性", "按四象限判断优先级"],
+    ["habits", "打卡", "按周期记录持续习惯"],
   ];
   const modeSwitch = el("div", { class: "view-mode-switch", role: "tablist", "aria-label": "任务组织模式" });
   for (const [value, label, hint] of modeLabels) {
@@ -227,9 +231,19 @@ export function renderApp(root: HTMLElement, opts: RenderOpts, preserveChrome = 
   }
   filterSelect.value = taskFilter;
   const countBadge = el("span", { class: "count-badge" }, String(openCount));
-  const viewTitle = () => taskView === "matrix" ? "任务分布" : taskView === "projects" ? "项目目录" : "时间安排";
+  const viewTitle = () => taskView === "habits" ? "打卡" : taskView === "matrix" ? "任务分布" : taskView === "projects" ? "项目目录" : "时间安排";
   const sectionTitle = el("h2", {}, viewTitle());
+  const taskToolsRow = el("div", { class: "task-tools-row" }, searchInput, filterSelect);
   const refreshTaskList = () => {
+    taskToolsRow.classList.toggle("habits-mode", taskView === "habits");
+    searchInput.placeholder = taskView === "habits" ? "搜索习惯" : "搜索任务";
+    searchInput.setAttribute("aria-label", taskView === "habits" ? "搜索习惯" : "搜索任务或项目");
+    if (taskView === "habits") {
+      const board = renderCheckin(data, opts, selectedDate, taskSearch);
+      countBadge.textContent = String(board.count);
+      listEl.replaceChildren(board.element);
+      return;
+    }
     if (taskView === "projects") {
       const board = renderProjectsBoard(data, opts, taskSearch, taskFilter, showArchivedProjects, () => { showArchivedProjects = !showArchivedProjects; window.__dailyflow.rerender(true); }, taskItem);
       countBadge.textContent = String(board.count);
@@ -287,7 +301,7 @@ export function renderApp(root: HTMLElement, opts: RenderOpts, preserveChrome = 
     el("div", { class: "workspace-intro" },
       el("div", { class: "workspace-intro-main" },
         el("div", { class: "workspace-title-row" },
-          el("h1", { class: "workspace-title" }, taskView === "projects" ? "项目任务树" : taskView === "matrix" ? "重要性矩阵" : "今日安排"),
+          el("h1", { class: "workspace-title" }, taskView === "habits" ? "打卡" : taskView === "projects" ? "项目任务树" : taskView === "matrix" ? "重要性矩阵" : "今日安排"),
         ),
       ),
       taskView === "day" ? el("div", { class: "workspace-metrics", "aria-label": "今日摘要" },
@@ -300,6 +314,10 @@ export function renderApp(root: HTMLElement, opts: RenderOpts, preserveChrome = 
         summaryMetric("待完成", String(projectOpenCount), projectOpenCount ? "hot" : "done"),
         summaryMetric("已完成", String(projectDoneCount), "done"),
         summaryMetric("已归档", String(archivedProjectCount)),
+      ) : taskView === "habits" ? el("div", { class: "workspace-metrics", "aria-label": "打卡摘要" },
+        summaryMetric(isSleepCheckinView() ? "作息项目" : "启用习惯", String(isSleepCheckinView() ? data.sleep_plans.filter((plan) => !plan.archived).length : data.habits.filter((habit) => !habit.archived).length)),
+        summaryMetric("今日完成", String(habitSummary.complete), "done"),
+        summaryMetric("今日计划", String(habitSummary.planned)),
       ) : el("div", { class: "workspace-metrics", "aria-label": "重要性摘要" },
         summaryMetric("Q1", String(matrixCounts[0]), matrixCounts[0] ? "danger" : ""),
         summaryMetric("Q2", String(matrixCounts[1]), matrixCounts[1] ? "hot" : ""),
@@ -331,7 +349,7 @@ export function renderApp(root: HTMLElement, opts: RenderOpts, preserveChrome = 
         }
       } }, "清理已完成") : null,
     ),
-    el("div", { class: "task-tools" }, modeSwitch, el("div", { class: "task-tools-row" }, searchInput, filterSelect)),
+    el("div", { class: "task-tools" }, modeSwitch, taskToolsRow),
     listEl,
   );
 
@@ -352,10 +370,13 @@ export function renderApp(root: HTMLElement, opts: RenderOpts, preserveChrome = 
     el("span", { class: `status-label ${opts.syncStatus.state === "retrying" ? "retrying" : "synced"}`, role: "status", title: opts.syncStatus.message || "" }, opts.syncStatus.state === "retrying" ? `同步失败，正在重试（第 ${opts.syncStatus.attempt} 次）` : "已同步"),
     el("span", { class: "mono" }, "%APPDATA%\\com.dailyflow.app\\data.json"),
     el("div", { class: "spacer" }),
-    el("span", { class: "status-count" }, `共 ${data.tasks.length} 项 · 便签 ${data.notes.length} 张`),
+    el("span", { class: "status-count" }, `共 ${data.tasks.length} 项 · 习惯 ${data.habits.length} 个 · 便签 ${data.notes.length} 张`),
   );
 
   const layout = el("div", { class: "layout" }, tasksCol, sideCol);
+  if (preserveChrome && previousTopbar) {
+    previousTopbar.querySelector(".progress-cluster")?.replaceChildren(progressMeter);
+  }
   if (preserveChrome && previousStatusbar) root.insertBefore(layout, previousStatusbar);
   else root.append(topbar, layout, statusbar);
   if (searchFocused) {

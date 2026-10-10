@@ -1,3 +1,5 @@
+#![recursion_limit = "256"]
+
 mod autostart;
 mod cli;
 mod cli_path;
@@ -275,6 +277,59 @@ fn run_gui() {
                                 }
                             }
                             Err(error) => eprintln!("发送任务提醒失败: {}", error),
+                        }
+                    }
+                    let due_habit_reminders = match ctx.due_habit_reminders() {
+                        Ok(reminders) => reminders,
+                        Err(error) => {
+                            eprintln!("读取待打卡提醒失败: {}", error);
+                            Vec::new()
+                        }
+                    };
+                    for reminder in due_habit_reminders {
+                        let body = format!("{} · {}", reminder.title, reminder.time);
+                        match notification_handle
+                            .notification()
+                            .builder()
+                            .title("DailyFlow 打卡提醒")
+                            .body(body)
+                            .show()
+                        {
+                            Ok(()) => {
+                                if let Err(error) = ctx.mark_habit_reminded(&reminder) {
+                                    eprintln!("记录打卡提醒失败: {}", error);
+                                }
+                            }
+                            Err(error) => eprintln!("发送打卡提醒失败: {}", error),
+                        }
+                    }
+                    let due_sleep_reminders = match ctx.due_sleep_reminders() {
+                        Ok(reminders) => reminders,
+                        Err(error) => {
+                            eprintln!("读取作息提醒失败: {}", error);
+                            Vec::new()
+                        }
+                    };
+                    for reminder in due_sleep_reminders {
+                        let label = if reminder.kind == "bedtime" {
+                            "入睡"
+                        } else {
+                            "起床"
+                        };
+                        let body = format!("{} · {} {}", reminder.title, label, reminder.time);
+                        match notification_handle
+                            .notification()
+                            .builder()
+                            .title("DailyFlow 作息提醒")
+                            .body(body)
+                            .show()
+                        {
+                            Ok(()) => {
+                                if let Err(error) = ctx.mark_sleep_reminded(&reminder) {
+                                    eprintln!("记录作息提醒失败: {}", error);
+                                }
+                            }
+                            Err(error) => eprintln!("发送作息提醒失败: {}", error),
                         }
                     }
                     std::thread::sleep(std::time::Duration::from_secs(15));

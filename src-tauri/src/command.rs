@@ -1,6 +1,9 @@
 use serde_json::Value;
 
-use crate::domain::{Ctx, TaskAddInput, TaskEditPatch};
+use crate::domain::{
+    Ctx, HabitAddInput, HabitEditPatchOwned, SleepAddInput, SleepEditPatchOwned, TaskAddInput,
+    TaskEditPatch,
+};
 use crate::error::{AppError, AppResult};
 
 /// Typed application commands shared by the CLI and Tauri frontend.
@@ -74,6 +77,55 @@ pub enum Command {
     WidgetPin {
         pinned: bool,
     },
+    HabitAdd(HabitAddInput),
+    HabitEdit {
+        id: String,
+        patch: HabitEditPatchOwned,
+    },
+    HabitCheck {
+        id: String,
+        date: String,
+        value: Option<f64>,
+        note: String,
+    },
+    HabitUncheck {
+        id: String,
+        date: String,
+    },
+    HabitArchive {
+        id: String,
+        archived: bool,
+    },
+    HabitDelete {
+        id: String,
+    },
+    SleepAdd(SleepAddInput),
+    SleepEdit {
+        id: String,
+        patch: SleepEditPatchOwned,
+    },
+    SleepStart {
+        id: String,
+        date: String,
+    },
+    SleepWake {
+        id: String,
+        date: String,
+    },
+    SleepLog {
+        id: String,
+        date: String,
+        asleep: String,
+        wake: String,
+        note: String,
+    },
+    SleepArchive {
+        id: String,
+        archived: bool,
+    },
+    SleepDelete {
+        id: String,
+    },
     Legacy(Vec<String>),
 }
 
@@ -124,6 +176,8 @@ impl Command {
             "project" => parse_project(args),
             "note" => parse_note(args),
             "widget" => parse_widget(args),
+            "habit" => parse_habit(args),
+            "sleep" => parse_sleep(args),
             _ => None,
         };
         Ok(command.unwrap_or_else(|| Self::Legacy(args.to_vec())))
@@ -159,6 +213,30 @@ pub fn execute(ctx: &Ctx, command: Command) -> AppResult<Value> {
         Command::NotePin { id, pinned } => ctx.note_pin(&id, pinned),
         Command::WidgetVisibility { visible } => ctx.widget_show(visible),
         Command::WidgetPin { pinned } => ctx.widget_pin(pinned),
+        Command::HabitAdd(input) => ctx.habit_add(input),
+        Command::HabitEdit { id, patch } => ctx.habit_edit(&id, patch),
+        Command::HabitCheck {
+            id,
+            date,
+            value,
+            note,
+        } => ctx.habit_check(&id, &date, value, &note),
+        Command::HabitUncheck { id, date } => ctx.habit_uncheck(&id, &date),
+        Command::HabitArchive { id, archived } => ctx.habit_archive(&id, archived),
+        Command::HabitDelete { id } => ctx.habit_delete(&id),
+        Command::SleepAdd(input) => ctx.sleep_add(input),
+        Command::SleepEdit { id, patch } => ctx.sleep_edit(&id, patch),
+        Command::SleepStart { id, date } => ctx.sleep_start(&id, &date),
+        Command::SleepWake { id, date } => ctx.sleep_wake(&id, &date),
+        Command::SleepLog {
+            id,
+            date,
+            asleep,
+            wake,
+            note,
+        } => ctx.sleep_log(&id, &date, &asleep, &wake, &note),
+        Command::SleepArchive { id, archived } => ctx.sleep_archive(&id, archived),
+        Command::SleepDelete { id } => ctx.sleep_delete(&id),
         Command::Legacy(args) => {
             return crate::cli::dispatch_legacy(ctx, &args).map_err(AppError::from)
         }
@@ -413,6 +491,157 @@ fn parse_widget(args: &[String]) -> Option<Command> {
     }
 }
 
+fn parse_habit(args: &[String]) -> Option<Command> {
+    let sub = args.get(1)?.as_str();
+    let pos = positionals(&args[2..]);
+    match sub {
+        "add"
+            if pos.len() == 1
+                && flags_are_known(
+                    &args[2..],
+                    &[
+                        "metric", "target", "unit", "schedule", "start", "remind", "notes",
+                    ],
+                ) =>
+        {
+            Some(Command::HabitAdd(HabitAddInput {
+                title: pos[0].clone(),
+                metric: flag(&args[2..], "metric").unwrap_or_else(|| "count".into()),
+                target: flag(&args[2..], "target").unwrap_or_default(),
+                unit: flag(&args[2..], "unit").unwrap_or_else(|| "次".into()),
+                schedule: flag(&args[2..], "schedule").unwrap_or_else(|| "daily".into()),
+                start: flag(&args[2..], "start").unwrap_or_default(),
+                reminders: flag(&args[2..], "remind").unwrap_or_default(),
+                notes: flag(&args[2..], "notes").unwrap_or_default(),
+            }))
+        }
+        "edit"
+            if pos.len() == 1
+                && flags_are_known(
+                    &args[2..],
+                    &[
+                        "title", "metric", "target", "unit", "schedule", "start", "remind", "notes",
+                    ],
+                ) =>
+        {
+            Some(Command::HabitEdit {
+                id: pos[0].clone(),
+                patch: HabitEditPatchOwned {
+                    title: flag(&args[2..], "title"),
+                    metric: flag(&args[2..], "metric"),
+                    target: flag(&args[2..], "target"),
+                    unit: flag(&args[2..], "unit"),
+                    schedule: flag(&args[2..], "schedule"),
+                    start: flag(&args[2..], "start"),
+                    reminders: flag(&args[2..], "remind"),
+                    notes: flag(&args[2..], "notes"),
+                },
+            })
+        }
+        "check" if pos.len() == 1 && flags_are_known(&args[2..], &["date", "value", "note"]) => {
+            Some(Command::HabitCheck {
+                id: pos[0].clone(),
+                date: flag(&args[2..], "date").unwrap_or_else(|| "today".into()),
+                value: match flag(&args[2..], "value") {
+                    Some(value) => Some(value.parse().ok()?),
+                    None => None,
+                },
+                note: flag(&args[2..], "note").unwrap_or_default(),
+            })
+        }
+        "uncheck" if pos.len() == 1 && flags_are_known(&args[2..], &["date"]) => {
+            Some(Command::HabitUncheck {
+                id: pos[0].clone(),
+                date: flag(&args[2..], "date").unwrap_or_else(|| "today".into()),
+            })
+        }
+        "archive" | "unarchive" if pos.len() == 1 && flags_are_known(&args[2..], &[]) => {
+            Some(Command::HabitArchive {
+                id: pos[0].clone(),
+                archived: sub == "archive",
+            })
+        }
+        "delete" | "del" if pos.len() == 1 && flags_are_known(&args[2..], &[]) => {
+            Some(Command::HabitDelete { id: pos[0].clone() })
+        }
+        _ => None,
+    }
+}
+
+fn parse_sleep(args: &[String]) -> Option<Command> {
+    let sub = args.get(1)?.as_str();
+    let pos = positionals(&args[2..]);
+    match sub {
+        "add"
+            if pos.len() == 1
+                && flags_are_known(
+                    &args[2..],
+                    &["bedtime", "wake", "remind-bedtime", "remind-wake"],
+                ) =>
+        {
+            Some(Command::SleepAdd(SleepAddInput {
+                title: pos[0].clone(),
+                bedtime: flag(&args[2..], "bedtime")?,
+                wake_time: flag(&args[2..], "wake")?,
+                bedtime_reminders: flag(&args[2..], "remind-bedtime").unwrap_or_default(),
+                wake_reminders: flag(&args[2..], "remind-wake").unwrap_or_default(),
+            }))
+        }
+        "edit"
+            if pos.len() == 1
+                && flags_are_known(
+                    &args[2..],
+                    &["title", "bedtime", "wake", "remind-bedtime", "remind-wake"],
+                ) =>
+        {
+            Some(Command::SleepEdit {
+                id: pos[0].clone(),
+                patch: SleepEditPatchOwned {
+                    title: flag(&args[2..], "title"),
+                    bedtime: flag(&args[2..], "bedtime"),
+                    wake_time: flag(&args[2..], "wake"),
+                    bedtime_reminders: flag(&args[2..], "remind-bedtime"),
+                    wake_reminders: flag(&args[2..], "remind-wake"),
+                },
+            })
+        }
+        "start" if pos.len() == 1 && flags_are_known(&args[2..], &["date"]) => {
+            Some(Command::SleepStart {
+                id: pos[0].clone(),
+                date: flag(&args[2..], "date").unwrap_or_default(),
+            })
+        }
+        "wake" if pos.len() == 1 && flags_are_known(&args[2..], &["date"]) => {
+            Some(Command::SleepWake {
+                id: pos[0].clone(),
+                date: flag(&args[2..], "date").unwrap_or_default(),
+            })
+        }
+        "log"
+            if pos.len() == 1
+                && flags_are_known(&args[2..], &["date", "asleep", "wake", "note"]) =>
+        {
+            Some(Command::SleepLog {
+                id: pos[0].clone(),
+                date: flag(&args[2..], "date")?,
+                asleep: flag(&args[2..], "asleep")?,
+                wake: flag(&args[2..], "wake")?,
+                note: flag(&args[2..], "note").unwrap_or_default(),
+            })
+        }
+        "archive" | "unarchive" if pos.len() == 1 && flags_are_known(&args[2..], &[]) => {
+            Some(Command::SleepArchive {
+                id: pos[0].clone(),
+                archived: sub == "archive",
+            })
+        }
+        "delete" | "del" if pos.len() == 1 && flags_are_known(&args[2..], &[]) => {
+            Some(Command::SleepDelete { id: pos[0].clone() })
+        }
+        _ => None,
+    }
+}
+
 fn flags_are_known(args: &[String], allowed: &[&str]) -> bool {
     let mut index = 0;
     while index < args.len() {
@@ -510,6 +739,41 @@ mod tests {
         assert!(matches!(
             Command::parse(&args(&["widget", "pin", "off"])).unwrap(),
             Command::WidgetPin { pinned: false }
+        ));
+    }
+
+    #[test]
+    fn parses_typed_habit_commands() {
+        let command = Command::parse(&args(&[
+            "habit",
+            "add",
+            "喝水",
+            "--metric",
+            "count",
+            "--target",
+            "8",
+            "--unit",
+            "杯",
+            "--schedule",
+            "every:2",
+            "--remind",
+            "10:00,14:00",
+        ]))
+        .unwrap();
+        match command {
+            Command::HabitAdd(input) => {
+                assert_eq!(input.title, "喝水");
+                assert_eq!(input.target, "8");
+                assert_eq!(input.schedule, "every:2");
+            }
+            other => panic!("expected typed habit add, got {other:?}"),
+        }
+        assert!(matches!(
+            Command::parse(&args(&["habit", "check", "h_1", "--value", "30"])).unwrap(),
+            Command::HabitCheck {
+                value: Some(30.0),
+                ..
+            }
         ));
     }
 
