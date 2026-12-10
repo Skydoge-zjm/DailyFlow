@@ -765,6 +765,13 @@ impl Data {
             || self.settings.autostart != other.settings.autostart
             || self.settings.widget_visible != other.settings.widget_visible
             || self.settings.widget_pinned != other.settings.widget_pinned
+            || self.settings.widget_policy != other.settings.widget_policy
+            || self.settings.onboarding_completed != other.settings.onboarding_completed
+            || self.settings.widget_x != other.settings.widget_x
+            || self.settings.widget_y != other.settings.widget_y
+            || self.settings.widget_w != other.settings.widget_w
+            || self.settings.widget_h != other.settings.widget_h
+            || self.settings.widget_monitor != other.settings.widget_monitor
     }
 
     pub fn task(&self, id: &str) -> Option<&Task> {

@@ -54,6 +54,10 @@ function sync(wrapper: HTMLElement, select: HTMLSelectElement): void {
   });
 }
 
+function optionsIn(menu: HTMLElement): HTMLButtonElement[] {
+  return Array.from(menu.querySelectorAll<HTMLButtonElement>(".custom-select-option"));
+}
+
 function enhance(select: HTMLSelectElement): void {
   if (select.dataset[ENHANCED] === "true" || !select.options.length) return;
   select.dataset[ENHANCED] = "true";
@@ -122,6 +126,29 @@ function enhance(select: HTMLSelectElement): void {
     }
   });
 
+  trigger.addEventListener("keydown", (event) => {
+    if (select.disabled || !["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+    event.preventDefault();
+    if (!wrapper.classList.contains("is-open")) {
+      trigger.click();
+      requestAnimationFrame(() => {
+        const items = optionsIn(menu);
+        const selectedIndex = items.findIndex((item) => item.dataset.value === select.value);
+        const next = event.key === "ArrowUp" || event.key === "End" ? (event.key === "End" ? items.length - 1 : Math.max(0, selectedIndex - 1)) : event.key === "Home" ? 0 : Math.min(items.length - 1, selectedIndex + 1);
+        items[next]?.focus({ preventScroll: true });
+      });
+      return;
+    }
+    const items = optionsIn(menu);
+    const selectedIndex = items.findIndex((item) => item.dataset.value === select.value);
+    const next = event.key === "ArrowUp" || event.key === "End"
+      ? (event.key === "End" ? items.length - 1 : Math.max(0, selectedIndex - 1))
+      : event.key === "Home"
+        ? 0
+        : Math.min(items.length - 1, selectedIndex + 1);
+    items[next]?.focus({ preventScroll: true });
+  });
+
   select.addEventListener("change", () => sync(wrapper, select));
   select.addEventListener("input", () => sync(wrapper, select));
   const onEscape = (event: KeyboardEvent) => {
@@ -132,7 +159,23 @@ function enhance(select: HTMLSelectElement): void {
     trigger.focus({ preventScroll: true });
   };
   trigger.addEventListener("keydown", onEscape);
-  menu.addEventListener("keydown", onEscape);
+  menu.addEventListener("keydown", (event) => {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp" || event.key === "Home" || event.key === "End") {
+      event.preventDefault();
+      const items = optionsIn(menu);
+      const currentIndex = items.indexOf(document.activeElement as HTMLButtonElement);
+      const nextIndex = event.key === "Home"
+        ? 0
+        : event.key === "End"
+          ? items.length - 1
+          : event.key === "ArrowDown"
+            ? Math.min(items.length - 1, currentIndex + 1)
+            : Math.max(0, currentIndex - 1);
+      items[nextIndex]?.focus({ preventScroll: true });
+      return;
+    }
+    onEscape(event);
+  });
   const attributes = new MutationObserver(() => sync(wrapper, select));
   attributes.observe(select, { attributes: true, attributeFilter: ["disabled", "aria-label"] });
   sync(wrapper, select);

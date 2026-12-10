@@ -74,11 +74,11 @@ export interface ThemePresetMeta {
 }
 
 export const PRESETS: ThemePresetMeta[] = [
-  { name: "classic-dark", label: "经典 · 深色", swatch: { bg: "#14161a", card: "#1d2026", accent: "#ff9f43", text: "#e8eaf0" } },
-  { name: "classic-light", label: "经典 · 浅色", swatch: { bg: "#f5f6f8", card: "#ffffff", accent: "#ff9f43", text: "#22252b" } },
-  { name: "refined-minimal", label: "精致留白", swatch: { bg: "#0e1013", card: "#17191e", accent: "#d9a05b", text: "#e6e8ee" } },
-  { name: "glassmorphism", label: "玻璃拟态", swatch: { bg: "#0d1220", card: "#1a2133", accent: "#ff9f52", text: "#eaedf5" } },
-  { name: "warm-journal", label: "暖色手账", swatch: { bg: "#faf5ec", card: "#fffdf8", accent: "#e8965a", text: "#4a4238" } },
+  { name: "classic-dark", label: "时刻表 · 深色", swatch: { bg: "#0e141b", card: "#18222d", accent: "#6fa3f2", text: "#e7ecf1" } },
+  { name: "classic-light", label: "时刻表 · 浅色", swatch: { bg: "#eef0f1", card: "#fbfcfc", accent: "#2b5fae", text: "#1b2a41" } },
+  { name: "refined-minimal", label: "精致留白", swatch: { bg: "#f7f7f5", card: "#ffffff", accent: "#8a5a2b", text: "#26282d" } },
+  { name: "glassmorphism", label: "玻璃拟态", swatch: { bg: "#e9eef7", card: "#ffffff", accent: "#3b6fe0", text: "#1c2433" } },
+  { name: "warm-journal", label: "暖色手账", swatch: { bg: "#faf5ec", card: "#fffdf8", accent: "#c8642f", text: "#4a4238" } },
 ];
 
 export function presetByName(name: string): ThemePresetMeta {

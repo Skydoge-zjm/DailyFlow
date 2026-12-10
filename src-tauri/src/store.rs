@@ -1,5 +1,6 @@
 use fs2::FileExt;
 use std::fs::{self, File, OpenOptions};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -181,9 +182,23 @@ impl Store {
         }
         let json = serde_json::to_string_pretty(data).map_err(|e| e.to_string())?;
         let tmp = self.path.with_extension("json.tmp");
-        fs::write(&tmp, json).map_err(|e| e.to_string())?;
+        let mut file = OpenOptions::new()
+            .create(true)
+            .truncate(true)
+            .write(true)
+            .open(&tmp)
+            .map_err(|e| e.to_string())?;
+        file.write_all(json.as_bytes()).map_err(|e| e.to_string())?;
+        file.sync_all().map_err(|e| e.to_string())?;
+        drop(file);
         // Windows 上直接 rename 覆盖，避免先删除目标文件导致读者误判为空数据。
         fs::rename(&tmp, &self.path).map_err(|e| e.to_string())?;
+        #[cfg(unix)]
+        if let Some(parent) = self.path.parent() {
+            if let Ok(directory) = File::open(parent) {
+                let _ = directory.sync_all();
+            }
+        }
         Ok(())
     }
 

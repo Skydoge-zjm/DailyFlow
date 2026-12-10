@@ -1,0 +1,1017 @@
+/* ============================================================
+   3. 主窗口骨架
+   导航栏 / 报头（日期 + 进度 + 周条）/ 捕捉行 / 舞台 / 侧栏 / 状态栏
+   ============================================================ */
+
+.app {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+/* ---------- 左侧导航栏 ---------- */
+.rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex: none;
+  width: var(--rail-w);
+  padding: 12px 0 12px;
+  border-right: 1px solid var(--border-soft);
+  background: var(--bg-soft);
+  -webkit-app-region: drag;
+}
+
+/* 品牌标记：一只站台钟，长短针停在 10:10，轴心是信号红 */
+.brand {
+  position: relative;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border: 2px solid var(--text);
+  border-radius: 50%;
+}
+
+.brand::before,
+.brand::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  border-radius: 1px;
+  background: var(--text);
+  transform-origin: 50% 100%;
+}
+
+.brand::before {
+  width: 2px;
+  height: 7px;
+  transform: translate(-50%, -100%) rotate(-60deg);
+}
+
+.brand::after {
+  width: 1.5px;
+  height: 10px;
+  transform: translate(-50%, -100%) rotate(60deg);
+}
+
+.brand i {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 5px;
+  height: 5px;
+  margin: -2.5px;
+  border-radius: 50%;
+  background: var(--red);
+}
+
+.rail-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.rail-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  width: 52px;
+  padding: 8px 0 6px;
+  border-radius: var(--radius);
+  color: var(--text-faint);
+  font-size: 11.5px;
+  line-height: 1.2;
+  -webkit-app-region: no-drag;
+  transition: background 0.12s, color 0.12s;
+}
+
+.rail-item:hover {
+  background: var(--card-hover);
+  color: var(--text);
+}
+
+.rail-item.is-active {
+  background: var(--card);
+  color: var(--text);
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1px var(--border-soft);
+}
+
+/* 当前工作区用一条细轨标出，和下拉选中项是同一种语言 */
+.rail-item.is-active::before {
+  content: "";
+  position: absolute;
+  left: -8px;
+  top: 10px;
+  bottom: 10px;
+  width: 3px;
+  border-radius: 0 2px 2px 0;
+  background: var(--accent);
+}
+
+.rail-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: auto;
+  -webkit-app-region: no-drag;
+}
+
+.rail-tool {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius);
+  color: var(--text-faint);
+  transition: background 0.12s, color 0.12s;
+}
+
+.rail-tool:hover {
+  background: var(--card-hover);
+  color: var(--text);
+}
+
+/* ---------- 工作区容器 ---------- */
+.workspace {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* ---------- 报头 ---------- */
+.masthead {
+  display: flex;
+  align-items: center;
+  gap: 32px;
+  flex: none;
+  padding: 14px 24px 12px;
+  -webkit-app-region: drag;
+}
+
+.masthead button,
+.masthead input,
+.masthead .progress {
+  -webkit-app-region: no-drag;
+}
+
+.masthead-date {
+  flex: none;
+}
+
+.date-display {
+  display: flex;
+  align-items: baseline;
+  font-family: var(--font-display);
+  font-size: 38px;
+  font-weight: 600;
+  font-stretch: 88%;
+  line-height: 1;
+  letter-spacing: -0.5px;
+}
+
+/* 月、日用宋体：印刷时刻表里中文是宋体，数字是另一副面孔 */
+.date-display span {
+  margin: 0 3px 0 2px;
+  font-family: var(--font-serif);
+  font-size: 20px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+.date-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 7px;
+  font-size: 13px;
+  color: var(--text-dim);
+}
+
+.date-relative {
+  padding: 0 7px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.date-relative.is-today {
+  border-color: var(--red);
+  color: var(--red);
+}
+
+/* 进度：一格一项，像刻度尺上的刻度 */
+.progress {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 7px;
+  width: 168px;
+}
+
+.progress-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.progress-head strong {
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.ticks {
+  display: flex;
+  gap: 3px;
+  height: 6px;
+}
+
+.ticks i {
+  flex: 1;
+  min-width: 2px;
+  border-radius: 1px;
+  background: var(--border);
+}
+
+.ticks i.on {
+  background: var(--green);
+}
+
+.ticks.is-dense {
+  display: block;
+  overflow: hidden;
+  border-radius: 1px;
+  background: var(--border);
+}
+
+.ticks.is-dense i {
+  display: block;
+  height: 100%;
+  min-width: 0;
+  border-radius: 0;
+}
+
+/* ---------- 周条：横向的日期轴 ---------- */
+.week {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.week-nav {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius);
+  color: var(--text-faint);
+  transition: background 0.12s, color 0.12s;
+}
+
+.week-nav:hover {
+  background: var(--card-hover);
+  color: var(--text);
+}
+
+.week-grid {
+  display: flex;
+  gap: 2px;
+}
+
+.week-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 42px;
+  padding: 5px 0 7px;
+  border-radius: var(--radius);
+  transition: background 0.12s;
+}
+
+.week-day:hover {
+  background: var(--card-hover);
+}
+
+.week-day .wd {
+  font-size: 11px;
+  line-height: 1.2;
+  color: var(--text-faint);
+}
+
+.week-day .dn {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.week-day.is-today .dn {
+  color: var(--red);
+}
+
+.week-day.is-selected {
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+.week-day.is-selected .dn {
+  background: var(--text);
+  color: var(--bg);
+}
+
+.week-day.is-selected.is-today .dn {
+  background: var(--red);
+  color: var(--on-signal);
+}
+
+.week-day .load {
+  display: flex;
+  gap: 2px;
+  height: 3px;
+}
+
+.week-day .load i {
+  width: 4px;
+  height: 3px;
+  border-radius: 1px;
+  background: var(--text-faint);
+}
+
+.week-day .load i.done {
+  background: var(--border);
+}
+
+/* ---------- 捕捉行：写下要做的事 ---------- */
+.capture {
+  flex: none;
+  padding: 0 24px 12px;
+}
+
+.capture-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 42px;
+  padding: 0 6px 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+  transition: border-color 0.12s, box-shadow 0.12s;
+}
+
+.capture-line:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.capture-glyph {
+  display: grid;
+  place-items: center;
+  color: var(--text-faint);
+}
+
+.capture-input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  background: none;
+  font-size: 14px;
+  outline: none;
+}
+
+.capture-parse {
+  margin: 6px 0 0 38px;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.capture-parse b {
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.capture-details {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px 14px;
+  margin-top: 8px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+}
+
+.capture-details .form-hint {
+  grid-column: 1 / -1;
+}
+
+/* ---------- 舞台 ---------- */
+.stage {
+  display: flex;
+  flex: 1;
+  gap: 24px;
+  min-height: 0;
+  padding: 0 24px;
+}
+
+.stage-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.stage-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+  height: 40px;
+}
+
+.stage-title {
+  font-family: var(--font-serif);
+  font-size: 17px;
+  font-weight: 400;
+}
+
+.stage-count {
+  min-width: 22px;
+  padding: 0 7px;
+  border: 1px solid var(--border);
+  border-radius: 99px;
+  font-family: var(--font-display);
+  font-size: 12px;
+  line-height: 18px;
+  text-align: center;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.stage-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+  color: var(--text-faint);
+  transition: border-color 0.12s, box-shadow 0.12s;
+}
+
+.search:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.search input {
+  width: 150px;
+  border: 0;
+  background: none;
+  font-size: 13px;
+  color: var(--text);
+  outline: none;
+}
+
+.search input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+}
+
+.stage-tools .custom-select {
+  width: 112px;
+}
+
+.stage-tools .custom-select-trigger {
+  height: 30px;
+  background: var(--card);
+}
+
+.stage-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* ---------- 侧栏：不在时间轴上的东西 ---------- */
+.lane {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 20px;
+  width: var(--lane-w);
+  min-height: 0;
+  padding-bottom: 16px;
+  overflow-y: auto;
+}
+
+.lane-section {
+  display: flex;
+  flex-direction: column;
+}
+
+.lane-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.lane-count {
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.lane-title.is-alert {
+  border-color: var(--red);
+  color: var(--red);
+}
+
+.lane-title.is-alert .lane-count {
+  color: var(--red);
+}
+
+.lane-link {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-dim);
+}
+
+.lane-link:hover {
+  color: var(--accent);
+}
+
+.lane-empty {
+  padding: 10px 2px 2px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--text-faint);
+}
+
+.lane-list {
+  display: flex;
+  flex-direction: column;
+}
+
+/* 便签行 */
+.note-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 2px 8px 4px;
+  border-bottom: 1px solid var(--border-soft);
+  border-radius: var(--radius);
+  cursor: pointer;
+  transition: background 0.12s;
+}
+
+.note-row:hover {
+  background: var(--card-hover);
+}
+
+.note-swatch {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border: 1px solid rgba(0, 0, 0, 0.18);
+  border-radius: 2px;
+}
+
+.note-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.note-name {
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.note-state {
+  font-size: 11.5px;
+  color: var(--text-faint);
+}
+
+.note-row .icon-btn {
+  width: 26px;
+  height: 26px;
+}
+
+.note-row .icon-btn:first-of-type {
+  margin-left: auto;
+}
+
+/* 侧栏里的今日打卡行 */
+.punch-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 2px 8px 4px;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.punch-mini {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 1.5px dashed var(--text-faint);
+  border-radius: 50%;
+}
+
+.punch-row.is-partial .punch-mini {
+  border-style: solid;
+  border-color: var(--pri-normal);
+  background: linear-gradient(135deg, var(--pri-normal) 50%, transparent 50%);
+}
+
+.punch-row.is-complete .punch-mini {
+  border: 0;
+  background: var(--green);
+}
+
+.punch-copy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.punch-name {
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.punch-meta {
+  font-family: var(--font-display);
+  font-size: 11.5px;
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 侧栏里的摘要行（项目 / 矩阵 / 打卡模式） */
+.stat-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 2px;
+  border-bottom: 1px solid var(--border-soft);
+  font-size: 13px;
+}
+
+.stat-row strong {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-row.is-alert strong {
+  color: var(--red);
+}
+
+.stat-row.is-good strong {
+  color: var(--green);
+}
+
+.stat-row small {
+  font-size: 11.5px;
+  color: var(--text-faint);
+}
+
+/* ---------- 状态栏 ---------- */
+.statusbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+  height: 28px;
+  padding: 0 24px;
+  border-top: 1px solid var(--border-soft);
+  font-size: 11.5px;
+  color: var(--text-faint);
+}
+
+.status-indicator {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--green);
+}
+
+.status-indicator.retrying {
+  background: var(--pri-normal);
+  animation: blink 1s steps(2, start) infinite;
+}
+
+.status-label.retrying {
+  color: var(--pri-normal);
+}
+
+.statusbar .mono {
+  font-size: 11px;
+  user-select: text;
+}
+
+@keyframes blink {
+  to {
+    visibility: hidden;
+  }
+}
+
+/* ---------- 自绘标题栏（替换系统标题栏） ---------- */
+.titlebar {
+  display: flex;
+  align-items: center;
+  flex: none;
+  height: 36px;
+  padding-left: 24px;
+  border-bottom: 1px solid var(--border-soft);
+  background: var(--bg-soft);
+  -webkit-app-region: drag;
+  user-select: none;
+}
+
+.titlebar-brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+/* 标题栏里的时钟比导航栏里的小一号，并和 68px 宽的导航栏居中对齐 */
+.titlebar .brand {
+  width: 20px;
+  height: 20px;
+  border-width: 1.5px;
+}
+
+.titlebar .brand::before {
+  width: 1.5px;
+  height: 5px;
+  transform: translate(-50%, -100%) rotate(-60deg);
+}
+
+.titlebar .brand::after {
+  width: 1px;
+  height: 7px;
+  transform: translate(-50%, -100%) rotate(60deg);
+}
+
+.titlebar .brand i {
+  width: 4px;
+  height: 4px;
+  margin: -2px;
+}
+
+.titlebar-name {
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+  color: var(--text);
+}
+
+.titlebar-sub {
+  margin-left: 14px;
+  padding-left: 14px;
+  border-left: 1px solid var(--border);
+  font-size: 11.5px;
+  color: var(--text-faint);
+}
+
+.win-controls {
+  display: flex;
+  align-self: stretch;
+  -webkit-app-region: no-drag;
+}
+
+.win-control {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  color: var(--text-dim);
+  transition: background 0.12s, color 0.12s;
+}
+
+.win-control:hover {
+  background: var(--card-hover);
+  color: var(--text);
+}
+
+.win-control:active {
+  background: var(--border);
+}
+
+.win-control.win-close:hover {
+  background: var(--red);
+  color: var(--on-signal);
+}
+
+.win-control.win-close:active {
+  background: var(--red);
+  filter: brightness(0.9);
+}
+
+.win-glyph {
+  position: relative;
+  display: block;
+}
+
+.glyph-min {
+  width: 10px;
+  height: 1.5px;
+  border-radius: 1px;
+  background: currentColor;
+}
+
+.glyph-max {
+  width: 10px;
+  height: 10px;
+  border: 1.5px solid currentColor;
+}
+
+.glyph-restore {
+  display: none;
+  width: 10px;
+  height: 10px;
+}
+
+.glyph-restore::before,
+.glyph-restore::after {
+  content: "";
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  border: 1.5px solid currentColor;
+}
+
+.glyph-restore::before {
+  left: 0;
+  bottom: 0;
+}
+
+.glyph-restore::after {
+  right: 0;
+  top: 0;
+  background: var(--bg-soft);
+}
+
+.win-control:hover .glyph-restore::after {
+  background: var(--card-hover);
+}
+
+.win-maximize[data-state="restore"] .glyph-max {
+  display: none;
+}
+
+.win-maximize[data-state="restore"] .glyph-restore {
+  display: block;
+}
+
+/* 无边框窗口的边缘缩放热区；最大化时隐藏 */
+.resize-frame {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+}
+
+.resize-frame span {
+  position: absolute;
+  pointer-events: auto;
+}
+
+.resize-frame .r-n {
+  top: 0;
+  left: 12px;
+  right: 12px;
+  height: 4px;
+  cursor: n-resize;
+}
+
+.resize-frame .r-s {
+  bottom: 0;
+  left: 12px;
+  right: 12px;
+  height: 4px;
+  cursor: s-resize;
+}
+
+.resize-frame .r-w {
+  left: 0;
+  top: 12px;
+  bottom: 12px;
+  width: 4px;
+  cursor: w-resize;
+}
+
+.resize-frame .r-e {
+  right: 0;
+  top: 12px;
+  bottom: 12px;
+  width: 4px;
+  cursor: e-resize;
+}
+
+.resize-frame .r-nw,
+.resize-frame .r-ne,
+.resize-frame .r-sw,
+.resize-frame .r-se {
+  width: 12px;
+  height: 12px;
+}
+
+.resize-frame .r-nw {
+  left: 0;
+  top: 0;
+  cursor: nw-resize;
+}
+
+.resize-frame .r-ne {
+  right: 0;
+  top: 0;
+  cursor: ne-resize;
+}
+
+.resize-frame .r-sw {
+  left: 0;
+  bottom: 0;
+  cursor: sw-resize;
+}
+
+.resize-frame .r-se {
+  right: 0;
+  bottom: 0;
+  cursor: se-resize;
+}
+
+body[data-maximized="true"] .resize-frame {
+  display: none;
+}
+
+/* 关闭按钮的叉号：两条交叉细线，和其他窗口图形同一笔画宽度 */
+.glyph-close {
+  width: 10px;
+  height: 10px;
+}
+
+.glyph-close::before,
+.glyph-close::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 10px;
+  height: 1.5px;
+  border-radius: 1px;
+  background: currentColor;
+}
+
+.glyph-close::before {
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+
+.glyph-close::after {
+  transform: translate(-50%, -50%) rotate(-45deg);
+}

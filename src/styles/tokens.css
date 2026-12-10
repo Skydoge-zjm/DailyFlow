@@ -1,0 +1,216 @@
+/* ============================================================
+   1. 主题变量 + 基础
+   ------------------------------------------------------------
+   主题面板开放覆盖的变量（--bg / --card / --accent …）是对外契约，
+   预设主题只改这些变量和少量质感，不改结构。
+   ============================================================ */
+
+:root {
+  /* —— 主题面板开放覆盖的变量 —— */
+  --bg: #eef0f1;
+  --bg-soft: #e3e6e9;
+  --card: #fbfcfc;
+  --card-hover: #f2f4f5;
+  --border: #c5ccd4;
+  --border-soft: #d8dde2;
+  --text: #1b2a41;
+  --text-dim: #44536a;
+  --text-faint: #5f6e83;
+  --accent: #2b5fae;
+  --accent-soft: rgba(43, 95, 174, 0.12);
+  --teal: #1f7a78;
+  --red: #d7263d;
+  --green: #2e7d5b;
+  --blue: #2b5fae;
+  --pri-high: #d7263d;
+  --pri-normal: #b86e12;
+  --pri-low: #8492a3;
+  --radius: 6px;
+  --radius-lg: 10px;
+  --font: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+
+  /* —— 结构变量（不开放覆盖） —— */
+  --font-display: "Bahnschrift", "DIN Alternate", "Segoe UI Variable Display", var(--font);
+  --font-serif: "SimSun", "NSimSun", "Songti SC", "Noto Serif CJK SC", "Source Han Serif SC", serif;
+  --font-mono: "Cascadia Mono", Consolas, "Courier New", monospace;
+  --shadow: 0 1px 2px rgba(27, 42, 65, 0.06), 0 8px 24px rgba(27, 42, 65, 0.1);
+  --shadow-lg: 0 2px 6px rgba(27, 42, 65, 0.08), 0 20px 56px rgba(27, 42, 65, 0.2);
+  --scrim: rgba(15, 22, 32, 0.4);
+  --rail-w: 68px;
+  --lane-w: 300px;
+  --hour: 56px;
+  --gutter: 44px;
+  --on-signal: #ffffff;
+}
+
+[data-theme="dark"] {
+  --bg: #0e141b;
+  --bg-soft: #121a23;
+  --card: #18222d;
+  --card-hover: #1e2a37;
+  --border: #2b3846;
+  --border-soft: #212c38;
+  --text: #e7ecf1;
+  --text-dim: #a3b0bf;
+  --text-faint: #7d8c9f;
+  --accent: #6fa3f2;
+  --accent-soft: rgba(111, 163, 242, 0.16);
+  --teal: #58c4c0;
+  --red: #f0586e;
+  --green: #4fbf8b;
+  --blue: #6fa3f2;
+  --pri-high: #f0586e;
+  --pri-normal: #e0a44a;
+  --pri-low: #6d7c8f;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.35);
+  --shadow-lg: 0 2px 6px rgba(0, 0, 0, 0.45), 0 20px 56px rgba(0, 0, 0, 0.55);
+  --scrim: rgba(3, 6, 10, 0.6);
+  --on-signal: #0e141b;
+}
+
+/* ---------- 基础与重置 ---------- */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+/* 组件普遍使用 display:flex/grid，必须让 hidden 属性始终生效 */
+[hidden] {
+  display: none !important;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  font-family: var(--font);
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text);
+  background: var(--bg);
+  overflow: hidden;
+  user-select: none;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* Tauri 的透明窗口仍会绘制 html 的背景；悬浮窗和便签的圆角外侧必须保持真正透明 */
+html[data-view="widget"],
+html[data-view="note"],
+body[data-view="widget"],
+body[data-view="note"] {
+  background: transparent;
+  overflow: hidden;
+}
+
+#app {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: default;
+}
+
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+textarea {
+  resize: vertical;
+}
+
+::placeholder {
+  color: var(--text-faint);
+  opacity: 1;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: none;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border: 3px solid transparent;
+  border-radius: 6px;
+  background-clip: content-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-faint);
+  border: 3px solid transparent;
+  background-clip: content-box;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.spacer {
+  flex: 1;
+}
+
+.mono {
+  font-family: var(--font-mono);
+}
+
+/* 数字一律用 DIN 风格的等宽数字：时间是数据，不是装饰 */
+.num {
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
+}
+
+.icon {
+  flex: none;
+  stroke-width: 1.75;
+  pointer-events: none;
+}
+
+/* 深色表面上的原生日期/时间选择器图标需要显式反色 */
+[data-theme="dark"] input[type="date"]::-webkit-calendar-picker-indicator,
+[data-theme="dark"] input[type="time"]::-webkit-calendar-picker-indicator,
+[data-theme="dark"] input[type="datetime-local"]::-webkit-calendar-picker-indicator {
+  filter: invert(0.85);
+}

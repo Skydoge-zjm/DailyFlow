@@ -1,13 +1,16 @@
-// 今日待办悬浮窗：URL ?view=widget
+// 今日悬浮窗：URL ?view=widget
+// 一张缩略的时刻表：左栏时间、右栏标题，下面一行随时添加。
 import { invoke } from "@tauri-apps/api/core";
 import { emitTo } from "@tauri-apps/api/event";
 import { currentMonitor, getCurrentWindow } from "@tauri-apps/api/window";
 import { applyTheme } from "./themes.ts";
+import { el } from "./ui-shared.ts";
+import { icon } from "./icons.ts";
+import { addDays, todayStr, weekdayOf } from "./dates.ts";
+import { parseQuickAdd } from "./quick-parse.ts";
 import type { Data, Task } from "./types.ts";
 
 export {};
-
-const WD = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
 
 interface WidgetData {
   overdue: Task[];
@@ -102,7 +105,7 @@ function apply(d: Data) {
   const futureDeadlines = d.tasks
     .filter((t) => t.kind === "deadline" && !t.done && t.date > today)
     .sort((a, b) => a.date.localeCompare(b.date) || priorityRank(b) - priorityRank(a) || a.id.localeCompare(b.id));
-  const nearDeadlineHorizon = dateOffset(today, 7);
+  const nearDeadlineHorizon = addDays(today, 7);
   const nearDeadlines = futureDeadlines.filter((t) => t.date <= nearDeadlineHorizon);
   const laterDeadlines = futureDeadlines.filter((t) => t.date > nearDeadlineHorizon);
   const openGoals = d.tasks
@@ -125,46 +128,6 @@ function apply(d: Data) {
   applyTheme(d.settings.theme_preset || "classic-dark", d.settings.theme, d.settings.theme_overrides || {});
 }
 
-function todayStr(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-
-function dateOffset(dateString: string, days: number): string {
-  const [year, month, day] = dateString.split("-").map(Number);
-  const date = new Date(year, month - 1, day + days);
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-}
-
-function parseQuickAdd(input: string): { title: string; date?: string; start?: string } {
-  const raw = input.trim();
-  let text = raw;
-  let date: string | undefined;
-  const dateMatch = raw.match(/^(后天|明天|明日|今天|昨天|today|tomorrow|tmr|yesterday|[+-]\d+|周[一二三四五六日天]|星期[一二三四五六日天]|mon|monday|tue|tuesday|wed|wednesday|thu|thursday|fri|friday|sat|saturday|sun|sunday|\d{4}-\d{2}-\d{2})(?=\s|$|(?=(?:上午|下午|晚上)?\d)|(?=[\u3400-\u9fff]))/i);
-  if (dateMatch) {
-    date = dateMatch[1] === "后天" ? "+2" : dateMatch[1];
-    text = raw.slice(dateMatch[0].length).trimStart();
-  }
-
-  const timeMatch = text.replace(/：/g, ":").match(/^(上午|下午|晚上)?\s*(\d{1,2}:\d{1,2}|\d{3,4}|\d{1,2}点(?:半|一刻|\d{1,2})?|\d{1,2})(.*)$/);
-  if (timeMatch) {
-    const token = timeMatch[2];
-    const rest = timeMatch[3];
-    const hasSeparator = /^\s+/.test(rest);
-    const compactTime = token.includes(":") || /^\d{3,4}$/.test(token) || token.includes("点");
-    if (rest.trim() && (hasSeparator || compactTime)) {
-      let time = token
-        .replace(/点半/, ":30")
-        .replace(/点一刻/, ":15")
-        .replace(/点/, ":");
-      if (time.endsWith(":")) time += "00";
-      return { title: rest.trim(), date, start: `${timeMatch[1] || ""}${time}` };
-    }
-  }
-
-  return { title: text, date };
-}
-
 function priorityRank(task: Task): number {
   return task.priority === "high" ? 2 : task.priority === "low" ? 0 : 1;
 }
@@ -173,25 +136,12 @@ function build() {
   const app = document.getElementById("app")!;
 
   // 头部（拖拽区）
-  const now = new Date();
-  const head = document.createElement("div");
-  head.className = "widget-head";
-  dateEl = document.createElement("span");
-  dateEl.className = "w-date";
-  dateEl.textContent = `${now.getMonth() + 1}/${now.getDate()}`;
-  headSub = document.createElement("span");
-  headSub.className = "w-sub";
-  headSub.textContent = WD[now.getDay()];
-  const sp = document.createElement("span");
-  sp.className = "spacer";
-  const liveDot = document.createElement("span");
-  liveDot.className = "widget-live-dot";
-  liveDot.title = "实时同步中";
-  const headStack = document.createElement("div");
-  headStack.className = "widget-head-stack";
-  headStack.append(dateEl, headSub);
+  const head = el("div", { class: "widget-head" });
+  dateEl = el("span", { class: "w-date" });
+  headSub = el("span", { class: "w-sub" });
+  const liveDot = el("span", { class: "widget-live-dot", title: "实时同步中" });
 
-  const pinBtn = mkBtn("📌", "置顶开关", async () => {
+  const pinBtn = mkBtn(icon("pin", 15), "置顶开关", async () => {
     const pinned = !pinBtn.classList.contains("pinned");
     try {
       await invoke("fe_widget_pin", { pinned });
@@ -200,27 +150,23 @@ function build() {
       // Keep the visual state aligned with the persisted setting.
     }
   });
-  const mainBtn = mkBtn("⤢", "打开主窗口", () => invoke("fe_show_main", {}));
-  const closeBtn = mkBtn("✕", "隐藏悬浮窗", async () => {
+  const mainBtn = mkBtn(icon("open", 15), "打开主窗口", () => invoke("fe_show_main", {}));
+  const closeBtn = mkBtn(icon("close", 15), "隐藏悬浮窗", async () => {
     await flushBoundsSave();
     await invoke("fe_widget_close", {});
   });
   pinButton = pinBtn;
-  head.append(liveDot, headStack, sp, pinBtn, mainBtn, closeBtn);
+  head.append(liveDot, el("div", { class: "widget-head-stack" }, dateEl, headSub), el("span", { class: "spacer" }), pinBtn, mainBtn, closeBtn);
   head.addEventListener("mousedown", (e) => {
     if ((e.target as HTMLElement).closest(".widget-btn")) return;
     invoke("fe_widget_drag", {});
   });
 
-  listEl = document.createElement("div");
-  listEl.className = "widget-list";
+  listEl = el("div", { class: "widget-list" });
 
-  // 底部：快速添加 + 摘要
-  footEl = document.createElement("div");
-  footEl.className = "w-foot";
-  addInput = document.createElement("input");
-  addInput.placeholder = "添加待办 · 明天 9:30 开会";
-  addInput.setAttribute("aria-label", "快速添加待办");
+  // 底部：快速添加 + 进度
+  footEl = el("div", { class: "w-foot" });
+  addInput = el("input", { type: "text", placeholder: "添加待办 · 明天 9:30 开会", "aria-label": "快速添加待办", autocomplete: "off" });
   addInput.addEventListener("input", () => addInput.setCustomValidity(""));
   addInput.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.isComposing && e.keyCode !== 229) {
@@ -228,30 +174,18 @@ function build() {
       void quickAdd();
     }
   });
-  const addBtn = document.createElement("button");
-  addBtn.textContent = "＋";
-  addBtn.title = "添加";
-  addBtn.setAttribute("aria-label", "添加待办");
-  addBtn.addEventListener("click", () => void quickAdd());
-  const row = document.createElement("div");
-  row.className = "w-addrow";
-  row.append(addInput, addBtn);
-  summaryEl = document.createElement("div");
-  summaryEl.className = "w-summary";
-  footEl.append(row, summaryEl);
+  const addBtn = el("button", { type: "button", title: "添加", "aria-label": "添加待办", onclick: () => void quickAdd() }, icon("plus", 16));
+  summaryEl = el("div", { class: "w-summary" });
+  footEl.append(el("div", { class: "w-addrow" }, addInput, addBtn), summaryEl);
 
-  const resize = document.createElement("div");
-  resize.className = "widget-resize";
+  const resize = el("div", { class: "widget-resize" });
   resize.addEventListener("mousedown", (e) => {
     e.stopPropagation();
     // @ts-expect-error Tauri window API
     window.__TAURI__.window.getCurrentWindow().startResizeDragging('SouthEast');
   });
 
-  const wrap = document.createElement("div");
-  wrap.className = "widget";
-  wrap.append(head, listEl, footEl);
-  app.append(wrap, resize);
+  app.append(el("div", { class: "widget" }, head, listEl, footEl), resize);
 
   const nativeWindow = getCurrentWindow();
   void nativeWindow.onMoved(scheduleBoundsSave).catch(() => undefined);
@@ -332,27 +266,31 @@ function build() {
     }
   }
 
-  function mkBtn(text: string, title: string, fn: () => void): HTMLButtonElement {
-    const b = document.createElement("button");
-    b.className = "widget-btn";
-    b.textContent = text;
-    b.title = title;
-    b.addEventListener("click", (e) => {
+  function mkBtn(content: Node, title: string, fn: () => void): HTMLButtonElement {
+    const button = el("button", { class: "widget-btn", type: "button", title, "aria-label": title });
+    button.append(content);
+    button.addEventListener("click", (e) => {
       e.stopPropagation();
       fn();
     });
-    return b;
+    return button;
   }
+}
+
+function progressTicks(done: number, total: number): HTMLElement {
+  if (total <= 14) {
+    return el("span", { class: "ticks", "aria-hidden": "true" }, ...Array.from({ length: total }, (_, index) => el("i", { class: index < done ? "on" : "" })));
+  }
+  const percentage = total ? Math.round((done / total) * 100) : 0;
+  return el("span", { class: "ticks is-dense", "aria-hidden": "true" }, el("i", { class: "on", style: `width:${percentage}%` }));
 }
 
 function render() {
   dismissTaskMenu();
   const { overdue, moreOverdue, tasks, completed, deadlines, moreDeadlines, goals, moreGoals, done, total } = currentData;
-  listEl.innerHTML = "";
+  listEl.replaceChildren();
   if (!overdue.length && !moreOverdue.length && !tasks.length && !completed.length && !deadlines.length && !moreDeadlines.length && !goals.length && !moreGoals.length) {
-    listEl.append(
-      el("div", { class: "w-empty" }, el("div", { class: "big" }, "—"), el("strong", {}, "今天没有安排"), el("div", {}, "在下方捕捉一项计划")),
-    );
+    listEl.append(el("div", { class: "w-empty" }, el("strong", {}, "今天没有安排"), el("div", {}, "在下面写一句就能添加")));
   } else {
     if (overdue.length) {
       listEl.append(groupLabel("逾期", overdue.length, "w-group-overdue"));
@@ -383,31 +321,18 @@ function render() {
       appendCollapsedGroup("已完成", completed, completedExpanded, (expanded) => { completedExpanded = expanded; }, "w-group-completed");
     }
   }
-  const pct = total ? Math.round((done / total) * 100) : 0;
-  summaryEl.innerHTML = "";
-  const bar = document.createElement("span");
-  bar.className = "bar";
-  const fill = document.createElement("i");
-  fill.style.width = `${pct}%`;
-  bar.append(fill);
-  summaryEl.append(el("span", {}, `${done}/${total}`), bar, el("span", {}, `${pct}%`));
-  if (headSub) {
-    const now = new Date();
-    headSub.textContent = `${WD[now.getDay()]}${total ? ` · ${done}/${total} 完成` : " · 空闲"}`;
-  }
-  if (dateEl) {
-    // 跨天自动更新头部日期
-    const now = new Date();
-    dateEl.textContent = `${now.getMonth() + 1}/${now.getDate()}`;
-  }
+
+  const percentage = total ? Math.round((done / total) * 100) : 0;
+  summaryEl.replaceChildren(el("span", {}, `${done}/${total}`), progressTicks(done, total), el("span", {}, `${percentage}%`));
+
+  // 跨天自动更新头部日期
+  const now = new Date();
+  dateEl.textContent = `${now.getMonth() + 1}/${now.getDate()}`;
+  headSub.textContent = `${weekdayOf(todayStr())}${total ? ` · ${done}/${total} 完成` : " · 空闲"}`;
 }
 
 function appendRows(tasks: Task[]): void {
-  appendRowsTo(listEl, tasks);
-}
-
-function appendRowsTo(target: HTMLElement, tasks: Task[]): void {
-  for (const task of tasks) target.append(taskRow(task));
+  for (const task of tasks) listEl.append(taskRow(task));
 }
 
 function appendCollapsedGroup(
@@ -417,10 +342,7 @@ function appendCollapsedGroup(
   setExpanded: (expanded: boolean) => void,
   tone: string,
 ): void {
-  const section = document.createElement("div");
-  section.className = "w-collapsible-group";
-  const items = document.createElement("div");
-  items.className = "w-group-items";
+  const items = el("div", { class: "w-group-items" });
   items.hidden = !expanded;
   const button = groupToggle(label, tasks.length, expanded, tone);
   let nextIndex = 0;
@@ -450,28 +372,30 @@ function appendCollapsedGroup(
     }
   });
 
-  section.append(button, items);
-  listEl.append(section);
+  listEl.append(el("div", { class: "w-collapsible-group" }, button, items));
   if (expanded) appendBatch();
 }
 
 function groupLabel(label: string, count: number, tone: string): HTMLElement {
-  return el("div", { class: `w-group ${tone}` },
-    el("span", { class: "w-group-rule", "aria-hidden": "true" }),
+  return el(
+    "div",
+    { class: `w-group ${tone}` },
     el("span", {}, label),
     el("strong", {}, String(count)),
+    el("span", { class: "w-group-rule", "aria-hidden": "true" }),
   );
 }
 
 function groupToggle(label: string, count: number, expanded: boolean, tone: string): HTMLButtonElement {
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = `w-group w-group-toggle ${tone}${expanded ? " expanded" : ""}`;
-  button.setAttribute("aria-expanded", String(expanded));
+  const button = el("button", {
+    class: `w-group w-group-toggle ${tone}${expanded ? " expanded" : ""}`,
+    type: "button",
+    "aria-expanded": String(expanded),
+  });
   button.append(
-    el("span", { class: "w-group-rule", "aria-hidden": "true" }),
     el("span", {}, label),
     el("strong", {}, String(count)),
+    el("span", { class: "w-group-rule", "aria-hidden": "true" }),
     el("span", { class: "w-group-caret", "aria-hidden": "true" }),
   );
   return button;
@@ -481,27 +405,22 @@ function taskRow(t: Task): HTMLElement {
   const isGoal = t.kind === "goal";
   const isDeadline = t.kind === "deadline";
   const quadrant = t.quadrant || "q2";
-  const row = el("div", { class: `w-task w-q-${quadrant}${t.done ? " done" : ""}${isGoal ? " is-goal" : ""}${isDeadline ? " is-deadline" : ""}` });
-  const pri = document.createElement("span");
-  pri.className = `w-pri${t.priority === "high" ? " high" : t.priority === "low" ? " low" : ""}`;
-  const body = el("div", { class: "w-body" });
-  const title = el("div", { class: "w-title" }, t.title);
-  title.title = t.title;
-  const meta = el("div", { class: "w-meta" });
-  meta.append(el("span", { class: `w-quad w-quad-${quadrant}` }, quadrant.toUpperCase()));
-  if (t.start) meta.append(el("span", { class: "w-time" }, `${t.start}${t.end ? "–" + t.end : ""}`));
+  const row = el("div", {
+    class: `w-task${t.done ? " done" : ""}${t.priority === "high" ? " pri-high" : ""}${isGoal ? " is-goal" : ""}${isDeadline ? " is-deadline" : ""}`,
+  });
+  const meta = el("div", { class: "w-meta" }, el("span", { class: `w-quad w-quad-${quadrant}` }, quadrant.toUpperCase()));
   if (isDeadline && t.date && t.date !== todayStr()) {
-    meta.append(el("span", { class: "w-time w-deadline" }, `${t.date.slice(5)} 截止`));
+    meta.append(el("span", { class: "w-deadline" }, `${t.date.slice(5)} 截止`));
   }
   if (isGoal) {
-    meta.append(el("span", { class: "w-time w-goal" }, t.date ? `目标日 ${t.date.slice(5)}` : "长期"));
+    meta.append(el("span", { class: "w-goal" }, t.date ? `目标日 ${t.date.slice(5)}` : "长期"));
   }
   if (t.repeat && t.repeat !== "none") {
-    const repeatLabel = { daily: "每天", weekly: "每周", monthly: "每月" }[t.repeat];
-    meta.append(el("span", { class: "w-time w-repeat" }, repeatLabel));
+    meta.append(el("span", {}, { daily: "每天", weekly: "每周", monthly: "每月" }[t.repeat]));
   }
-  body.append(title, meta);
-  row.append(pri, body);
+  const title = el("div", { class: "w-title" }, t.title);
+  title.title = t.title;
+  row.append(el("span", { class: `w-time${t.start ? "" : " is-empty"}` }, t.start || "—"), el("div", { class: "w-body" }, title, meta));
   row.tabIndex = 0;
   row.title = "右键打开操作菜单";
   row.setAttribute("aria-haspopup", "menu");
@@ -618,6 +537,7 @@ function showWidgetToast(message: string, onUndo?: () => Promise<void>): void {
   window.clearTimeout(toastTimer);
   const toast = document.createElement("div");
   toast.className = "widget-toast";
+  toast.setAttribute("role", "status");
   const text = document.createElement("span");
   text.textContent = message;
   toast.append(text);
@@ -635,18 +555,4 @@ function showWidgetToast(message: string, onUndo?: () => Promise<void>): void {
   document.body.append(toast);
   requestAnimationFrame(() => toast.classList.add("show"));
   toastTimer = window.setTimeout(() => toast.remove(), onUndo ? 5000 : 2600);
-}
-
-function el<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  attrs: Record<string, string> = {},
-  ...children: (Node | string | null | undefined)[]
-): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
-  for (const c of children) {
-    if (c == null) continue;
-    node.append(typeof c === "string" ? document.createTextNode(c) : c);
-  }
-  return node;
 }

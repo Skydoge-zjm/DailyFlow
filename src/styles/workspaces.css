@@ -1,0 +1,831 @@
+/* ============================================================
+   5. 项目 / 矩阵 / 打卡 / 作息
+   ============================================================ */
+
+.projects,
+.matrix,
+.checkin {
+  flex: 1;
+  min-height: 0;
+}
+
+.projects,
+.checkin {
+  overflow-y: auto;
+  padding-bottom: 20px;
+}
+
+/* ---------- 项目 ---------- */
+.projects-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 4px;
+}
+
+.project {
+  padding: 14px 0 4px;
+  border-top: 1px solid var(--border);
+}
+
+.project:first-of-type {
+  border-top: 0;
+}
+
+.project-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 30px;
+}
+
+.project-name {
+  font-family: var(--font-serif);
+  font-size: 18px;
+  font-weight: 400;
+  line-height: 1.3;
+}
+
+.project-meta {
+  font-size: 12px;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.project-actions {
+  display: flex;
+  gap: 2px;
+  margin-left: auto;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+
+.project:hover .project-actions,
+.project:focus-within .project-actions {
+  opacity: 1;
+}
+
+.project-desc {
+  margin-top: 3px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-dim);
+}
+
+/* 项目进度：一格一项任务，和报头的进度刻度是同一种读法 */
+.project-track {
+  display: flex;
+  gap: 3px;
+  height: 5px;
+  margin: 10px 0 8px;
+}
+
+.project-track i {
+  flex: 1;
+  max-width: 30px;
+  border-radius: 1px;
+  background: var(--border);
+}
+
+.project-track i.on {
+  background: var(--green);
+}
+
+.project-form {
+  display: flex;
+  gap: 8px;
+  margin: 10px 0 6px;
+}
+
+.project-form input {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  font-size: 13px;
+  outline: none;
+}
+
+.project-form input:focus {
+  border-color: var(--accent);
+}
+
+.project-empty {
+  padding: 10px 2px;
+  font-size: 12.5px;
+  color: var(--text-faint);
+}
+
+.project.is-archived .project-name {
+  color: var(--text-dim);
+}
+
+.project.is-unassigned .project-name {
+  color: var(--text-dim);
+}
+
+/* ---------- 四象限 ---------- */
+.matrix {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) 20px;
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+
+.matrix-cell {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 10px 12px 6px;
+  overflow-y: auto;
+  border-top: 1px solid var(--border);
+  border-left: 1px solid var(--border);
+}
+
+/* 中间的十字就是坐标轴本身 */
+.matrix-cell.q1,
+.matrix-cell.q3 {
+  border-left: 1.5px solid var(--text-dim);
+}
+
+.matrix-cell.q4,
+.matrix-cell.q3 {
+  border-top: 1.5px solid var(--text-dim);
+}
+
+.matrix-cell.q2 {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.matrix-cell.q1 {
+  grid-column: 3;
+  grid-row: 1;
+}
+
+.matrix-cell.q4 {
+  grid-column: 2;
+  grid-row: 2;
+}
+
+.matrix-cell.q3 {
+  grid-column: 3;
+  grid-row: 2;
+}
+
+.matrix-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.matrix-code {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.q1 .matrix-code {
+  color: var(--red);
+}
+
+.q2 .matrix-code {
+  color: var(--accent);
+}
+
+.q3 .matrix-code {
+  color: var(--pri-normal);
+}
+
+.q4 .matrix-code {
+  color: var(--text-faint);
+}
+
+.matrix-head strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.matrix-count {
+  margin-left: auto;
+  font-family: var(--font-display);
+  font-size: 12px;
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.matrix-hint {
+  padding: 6px 0 4px;
+  font-size: 12px;
+  color: var(--text-faint);
+}
+
+.matrix-axis {
+  display: flex;
+  font-size: 11px;
+  color: var(--text-faint);
+}
+
+.matrix-y {
+  grid-column: 1;
+  grid-row: 1 / 3;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-around;
+  padding: 8px 0;
+}
+
+.matrix-y span {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  letter-spacing: 2px;
+}
+
+.matrix-x {
+  grid-column: 2 / 4;
+  grid-row: 3;
+  align-items: center;
+  justify-content: space-around;
+}
+
+/* ---------- 打卡 ---------- */
+.checkin-tabs {
+  margin: 4px 0 12px;
+}
+
+.habits-head,
+.habit-history-head,
+.sleep-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.habits-head h3,
+.habit-history-head h3,
+.sleep-head h3 {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.habits-head .btn {
+  margin-left: auto;
+}
+
+.habit-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.habit {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 12px 12px 10px 14px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius);
+  background: var(--card);
+  transition: border-color 0.12s;
+}
+
+.habit:hover {
+  border-color: var(--border);
+}
+
+/* 打卡章：空心虚线是还没打，实心是打过了 */
+.punch {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 2px dashed var(--text-faint);
+  border-radius: 50%;
+  color: var(--text-faint);
+  transition: border-color 0.12s, background 0.12s, color 0.12s, transform 0.12s;
+}
+
+.punch:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  transform: scale(1.06);
+}
+
+.habit.is-partial .punch {
+  border-style: solid;
+  border-color: var(--pri-normal);
+  color: var(--pri-normal);
+}
+
+.habit.is-complete .punch {
+  border: 0;
+  background: var(--green);
+  color: var(--on-signal);
+}
+
+.habit-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.habit-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.habit-title strong {
+  font-size: 14px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.habit-state {
+  flex: none;
+  font-size: 11.5px;
+  color: var(--pri-normal);
+}
+
+.habit-state.is-backfill {
+  color: var(--text-faint);
+}
+
+.habit-meta {
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--text-dim);
+}
+
+.habit-side {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.habit-value {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.habit-value input {
+  width: 64px;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  font-family: var(--font-display);
+  font-size: 13px;
+  text-align: right;
+  outline: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.habit-value input:focus {
+  border-color: var(--accent);
+}
+
+.habit-unit {
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.habit-streak {
+  min-width: 64px;
+  font-size: 12px;
+  text-align: right;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 最近 14 天的打卡条：一格一天 */
+.punch-strip {
+  display: flex;
+  grid-column: 2 / 4;
+  gap: 3px;
+}
+
+.punch-strip i {
+  flex: 1;
+  max-width: 22px;
+  height: 8px;
+  border: 1px solid var(--border);
+  border-radius: 1px;
+}
+
+.punch-strip i.complete {
+  border-color: var(--green);
+  background: var(--green);
+}
+
+.punch-strip i.partial {
+  border-color: var(--pri-normal);
+  background: linear-gradient(90deg, var(--pri-normal) 50%, transparent 50%);
+}
+
+.punch-strip i.rest {
+  border: 0;
+  background: radial-gradient(circle, var(--border) 1px, transparent 1.5px);
+}
+
+.punch-strip i.is-selected {
+  box-shadow: 0 2px 0 var(--text-dim);
+}
+
+.habit-history,
+.habit-stats {
+  margin-top: 20px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.habit-history-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-left: auto;
+}
+
+.habit-history-controls .custom-select {
+  width: 150px;
+}
+
+.habit-history-controls .custom-select-trigger {
+  height: 30px;
+}
+
+.habit-legend {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 11.5px;
+  color: var(--text-faint);
+}
+
+.habit-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.habit-legend i {
+  width: 9px;
+  height: 9px;
+  border: 1px solid var(--border);
+  border-radius: 1px;
+}
+
+.habit-legend i.complete {
+  border-color: var(--green);
+  background: var(--green);
+}
+
+.habit-legend i.partial {
+  border-color: var(--pri-normal);
+  background: linear-gradient(135deg, var(--pri-normal) 50%, transparent 50%);
+}
+
+.habit-legend i.missed {
+  border-style: dashed;
+}
+
+.habit-calendar {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  max-width: 420px;
+}
+
+.habit-calendar-weekday {
+  padding-bottom: 2px;
+  font-size: 11px;
+  text-align: center;
+  color: var(--text-faint);
+}
+
+.habit-calendar-day {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 30px;
+  border: 1px solid var(--border-soft);
+  border-radius: 3px;
+  font-family: var(--font-display);
+  font-size: 12px;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.habit-calendar-day.complete {
+  border-color: var(--green);
+  background: var(--green);
+  color: var(--on-signal);
+}
+
+.habit-calendar-day.partial {
+  border-color: var(--pri-normal);
+  background: color-mix(in srgb, var(--pri-normal) 28%, transparent);
+}
+
+.habit-calendar-day.missed {
+  border-style: dashed;
+  border-color: var(--border);
+}
+
+.habit-calendar-day.rest {
+  border-color: transparent;
+  color: var(--text-faint);
+}
+
+.habit-calendar-day.today {
+  box-shadow: 0 0 0 1.5px var(--red);
+}
+
+.habit-calendar-day.backfill::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.7;
+}
+
+.habit-stat-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 120px 56px;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 2px;
+  border-bottom: 1px solid var(--border-soft);
+  font-size: 13px;
+}
+
+.habit-stat-row > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.habit-stat-row > span:nth-child(2) {
+  font-family: var(--font-display);
+  font-size: 12px;
+  text-align: right;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.habit-stat-streak {
+  font-family: var(--font-display);
+  font-size: 12px;
+  text-align: right;
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.habit-stats .btn {
+  margin-left: auto;
+}
+
+.habits-empty {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 28px 16px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+  text-align: center;
+}
+
+.habits-empty strong {
+  font-size: 14px;
+}
+
+.habits-empty span {
+  font-size: 12.5px;
+  color: var(--text-dim);
+}
+
+.habits-empty + .btn {
+  margin-top: 10px;
+}
+
+/* ---------- 作息 ---------- */
+.sleep-plan {
+  padding: 14px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius);
+  background: var(--card);
+}
+
+.sleep-head .btn {
+  margin-left: auto;
+}
+
+.sleep-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.sleep-state i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-faint);
+}
+
+.sleep-state.is-sleeping i {
+  background: var(--accent);
+}
+
+.sleep-state.is-complete i {
+  background: var(--green);
+}
+
+/* 夜行带：从晚上 20:00 到次日 12:00，目标睡眠是浅色窗，实际睡眠是实心段 */
+.sleep-band {
+  margin: 10px 0 12px;
+}
+
+.sleep-band-scale {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 4px;
+  font-family: var(--font-display);
+  font-size: 11px;
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.sleep-band-track {
+  position: relative;
+  height: 14px;
+  border-radius: 2px;
+  background: var(--bg-soft);
+  overflow: hidden;
+}
+
+.sleep-band-target {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+.sleep-band-actual {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  border-radius: 1px;
+  background: var(--accent);
+}
+
+.sleep-readout {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.sleep-readout div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sleep-readout span {
+  font-size: 11.5px;
+  color: var(--text-faint);
+}
+
+.sleep-readout strong {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.sleep-note {
+  margin-top: 8px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--text-dim);
+}
+
+.sleep-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.sleep-history {
+  margin-top: 20px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.sleep-history h3 {
+  margin-bottom: 4px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.sleep-history-row {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr) auto auto;
+  gap: 12px;
+  padding: 7px 2px;
+  border-bottom: 1px solid var(--border-soft);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.sleep-history-row span:first-child {
+  font-family: var(--font-display);
+  color: var(--text-dim);
+}
+
+.sleep-history-row span:nth-child(2) {
+  font-family: var(--font-display);
+}
+
+.sleep-history-row strong {
+  font-family: var(--font-display);
+  font-weight: 600;
+}
+
+.sleep-history-row em {
+  font-style: normal;
+  font-size: 11.5px;
+  color: var(--text-faint);
+}
+
+/* ---------- 补充：项目进度条（任务很多时）/ 折叠 / 星期选择 ---------- */
+.project-track.is-dense {
+  display: block;
+  max-width: 360px;
+  overflow: hidden;
+  border-radius: 1px;
+  background: var(--border);
+}
+
+.project-track.is-dense i {
+  display: block;
+  height: 100%;
+  max-width: none;
+  border-radius: 0;
+}
+
+.project-collapse .icon {
+  transition: transform 0.12s;
+}
+
+.project.is-collapsed .project-collapse .icon {
+  transform: rotate(-90deg);
+}
+
+.weekday-picker {
+  display: flex;
+  gap: 6px;
+}
+
+.weekday-picker button {
+  width: 36px;
+  height: 34px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  font-size: 13px;
+  color: var(--text-dim);
+  transition: background 0.12s, color 0.12s, border-color 0.12s;
+}
+
+.weekday-picker button:hover {
+  border-color: var(--text-faint);
+  color: var(--text);
+}
+
+.weekday-picker button.is-selected {
+  border-color: var(--text);
+  background: var(--text);
+  color: var(--bg);
+}

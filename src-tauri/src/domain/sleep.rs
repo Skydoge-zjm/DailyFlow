@@ -1,6 +1,6 @@
 use super::*;
 use crate::model::{SleepPlan, SleepRecord};
-use chrono::{Duration, Local, NaiveDate, NaiveDateTime, Timelike};
+use chrono::{Duration, Local, NaiveDate, NaiveDateTime, NaiveTime, Timelike};
 use serde_json::json;
 
 #[derive(Debug, Clone, Default)]
@@ -96,6 +96,13 @@ fn record_json(record: Option<&SleepRecord>) -> serde_json::Value {
     })
 }
 
+fn reminder_due(now: NaiveDateTime, date: NaiveDate, time: &str) -> bool {
+    time.parse::<NaiveTime>()
+        .ok()
+        .map(|time| NaiveDateTime::new(date, time) <= now)
+        .unwrap_or(false)
+}
+
 impl Ctx {
     pub fn sleep_add(&self, input: SleepAddInput) -> CmdResult {
         if input.title.trim().is_empty() {
@@ -150,8 +157,8 @@ impl Ctx {
     }
 
     pub fn sleep_start(&self, id: &str, date: &str) -> CmdResult {
-        let plan = self
-            .load()?
+        let data = self.load()?;
+        let plan = data
             .sleep_plan(id)
             .ok_or_else(|| format!("作息项目不存在: {}", id))?
             .clone();
@@ -160,9 +167,17 @@ impl Ctx {
         } else {
             parse_date(date)?
         };
+        let is_backfill = !date.trim().is_empty() && sleep_date < Local::now().date_naive();
+        let today = Local::now().date_naive();
+        if sleep_date > today {
+            return Err("无效作息日期：不能记录未来日期".into());
+        }
         let sleep_date = date_text(sleep_date);
         let now = now_iso();
         let record = self.store.with_lock(2000, |data| {
+            if data.sleep_plan(id).is_none() {
+                return Err(format!("作息项目不存在: {}", id));
+            }
             let record = data
                 .sleep_records
                 .iter_mut()
@@ -171,8 +186,7 @@ impl Ctx {
                 if record.woke_at.is_some() {
                     return Err("这一天已经有完整作息记录".into());
                 }
-                record.fell_asleep_at = Some(now.clone());
-                record.updated_at = now.clone();
+                // Repeated start requests must not move the original bedtime.
                 Ok(record.clone())
             } else {
                 let record = SleepRecord {
@@ -182,7 +196,7 @@ impl Ctx {
                     fell_asleep_at: Some(now.clone()),
                     woke_at: None,
                     note: String::new(),
-                    is_backfill: sleep_date != date_text(Local::now().date_naive()),
+                    is_backfill,
                     created_at: now.clone(),
                     updated_at: now.clone(),
                 };
@@ -195,8 +209,8 @@ impl Ctx {
 
     pub fn sleep_wake(&self, id: &str, date: &str) -> CmdResult {
         let today = Local::now().date_naive();
-        let plan = self
-            .load()?
+        let data = self.load()?;
+        let plan = data
             .sleep_plan(id)
             .ok_or_else(|| format!("作息项目不存在: {}", id))?
             .clone();
@@ -204,12 +218,7 @@ impl Ctx {
             [today, today - Duration::days(1)]
                 .into_iter()
                 .find(|date| {
-                    record(
-                        &self.load().unwrap_or_default().sleep_records,
-                        id,
-                        &date_text(*date),
-                    )
-                    .is_some_and(|record| {
+                    record(&data.sleep_records, id, &date_text(*date)).is_some_and(|record| {
                         record.fell_asleep_at.is_some() && record.woke_at.is_none()
                     })
                 })
@@ -217,9 +226,15 @@ impl Ctx {
         } else {
             parse_date(date)?
         };
+        if target_date > today {
+            return Err("无效作息日期：不能记录未来日期".into());
+        }
         let sleep_date = date_text(target_date);
         let now = now_iso();
         let record = self.store.with_lock(2000, |data| {
+            if data.sleep_plan(id).is_none() {
+                return Err(format!("作息项目不存在: {}", id));
+            }
             let record = data
                 .sleep_records
                 .iter_mut()
@@ -227,6 +242,9 @@ impl Ctx {
                 .ok_or_else(|| "找不到待起床的睡眠记录".to_string())?;
             if record.fell_asleep_at.is_none() {
                 return Err("这一天还没有入睡记录".into());
+            }
+            if record.woke_at.is_some() {
+                return Err("这一天已经完成起床记录".into());
             }
             record.woke_at = Some(now.clone());
             record.updated_at = now.clone();
@@ -244,6 +262,9 @@ impl Ctx {
         note: &str,
     ) -> CmdResult {
         let sleep_date = date_text(parse_date(date)?);
+        if sleep_date > date_text(Local::now().date_naive()) {
+            return Err("无效作息日期：不能记录未来日期".into());
+        }
         let asleep = parse_datetime(asleep)?;
         let wake = parse_datetime(wake)?;
         let asleep_value = asleep
@@ -252,8 +273,21 @@ impl Ctx {
         let wake_value = wake
             .parse::<NaiveDateTime>()
             .map_err(|_| "无效起床时间".to_string())?;
+        let sleep_date_value = NaiveDate::parse_from_str(&sleep_date, "%Y-%m-%d")
+            .map_err(|_| "无效作息日期".to_string())?;
+        let now_value = Local::now().naive_local();
+        if asleep_value > now_value || wake_value > now_value {
+            return Err("无效睡眠时间：不能记录未来时间".into());
+        }
         if wake_value <= asleep_value {
             return Err("起床时间必须晚于入睡时间".into());
+        }
+        let next_date = sleep_date_value + Duration::days(1);
+        if asleep_value.date() != sleep_date_value && asleep_value.date() != next_date {
+            return Err("入睡时间与作息日期不匹配".into());
+        }
+        if wake_value.signed_duration_since(asleep_value) > Duration::hours(36) {
+            return Err("睡眠时长不能超过 36 小时".into());
         }
         let now = now_iso();
         let record = self.store.with_lock(2000, |data| {
@@ -305,6 +339,10 @@ impl Ctx {
         } else {
             parse_date(from)?
         };
+        let span = end.signed_duration_since(start).num_days();
+        if !(0..=36_600).contains(&span) {
+            return Err("无效历史范围：结束日不能早于开始日，且不能超过 100 年".into());
+        }
         let mut items = Vec::new();
         let mut cursor = start;
         while cursor <= end {
@@ -322,6 +360,7 @@ impl Ctx {
             let plan = data
                 .sleep_plan_mut(id)
                 .ok_or_else(|| format!("作息项目不存在: {}", id))?;
+            let mut reminders_changed = false;
             if let Some(title) = patch.title.filter(|value| !value.trim().is_empty()) {
                 plan.title = title.trim().to_string();
             }
@@ -332,10 +371,17 @@ impl Ctx {
                 plan.wake_time = validate_clock(&value)?;
             }
             if let Some(value) = patch.bedtime_reminders {
-                plan.bedtime_reminders = parse_reminders(&value)?;
+                let reminders = parse_reminders(&value)?;
+                reminders_changed |= reminders != plan.bedtime_reminders;
+                plan.bedtime_reminders = reminders;
             }
             if let Some(value) = patch.wake_reminders {
-                plan.wake_reminders = parse_reminders(&value)?;
+                let reminders = parse_reminders(&value)?;
+                reminders_changed |= reminders != plan.wake_reminders;
+                plan.wake_reminders = reminders;
+            }
+            if reminders_changed {
+                plan.reminder_deliveries.clear();
             }
             plan.updated_at = now_iso();
             Ok(plan.clone())
@@ -371,7 +417,7 @@ impl Ctx {
     pub fn due_sleep_reminders(&self) -> Result<Vec<SleepReminder>, String> {
         let now = Local::now();
         let date = now.date_naive();
-        let time = now.format("%H:%M").to_string();
+        let now_value = now.naive_local();
         let data = self.load()?;
         let mut due = Vec::new();
         for plan in data.sleep_plans.iter().filter(|plan| !plan.archived) {
@@ -387,7 +433,7 @@ impl Ctx {
                     .bedtime_reminders
                     .iter()
                     .rev()
-                    .find(|reminder| reminder.as_str() <= time.as_str())
+                    .find(|reminder| reminder_due(now_value, sleep_date, reminder))
                 {
                     let key = format!("bedtime|{}|{}", sleep_date_text, reminder);
                     if !plan.reminder_deliveries.contains(&key) {
@@ -409,7 +455,7 @@ impl Ctx {
                         .wake_reminders
                         .iter()
                         .rev()
-                        .find(|reminder| reminder.as_str() <= time.as_str())
+                        .find(|reminder| reminder_due(now_value, wake_date, reminder))
                     {
                         let key = format!("wake|{}|{}", wake_date_text, reminder);
                         if !plan.reminder_deliveries.contains(&key) {
@@ -439,6 +485,11 @@ impl Ctx {
             );
             if !plan.reminder_deliveries.contains(&key) {
                 plan.reminder_deliveries.push(key);
+                const MAX_REMINDER_DELIVERIES: usize = 256;
+                if plan.reminder_deliveries.len() > MAX_REMINDER_DELIVERIES {
+                    let excess = plan.reminder_deliveries.len() - MAX_REMINDER_DELIVERIES;
+                    plan.reminder_deliveries.drain(..excess);
+                }
             }
             Ok(())
         })
@@ -458,6 +509,19 @@ pub struct SleepReminder {
 mod tests {
     use super::*;
 
+    fn temp_dir(label: &str) -> std::path::PathBuf {
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        std::env::temp_dir().join(format!(
+            "dailyflow-sleep-{}-{}-{}",
+            label,
+            std::process::id(),
+            nonce
+        ))
+    }
+
     #[test]
     fn cross_midnight_sleep_duration_is_calculated_from_actual_datetimes() {
         let record = SleepRecord {
@@ -473,5 +537,94 @@ mod tests {
         };
         assert_eq!(duration_minutes(&record), Some(450));
         assert_eq!(record_status(Some(&record)), "complete");
+    }
+
+    #[test]
+    fn bedtime_reminder_uses_sleep_date_across_midnight() {
+        let now =
+            NaiveDateTime::parse_from_str("2026-10-14T01:00:00", "%Y-%m-%dT%H:%M:%S").unwrap();
+        let sleep_date = NaiveDate::from_ymd_opt(2026, 10, 13).unwrap();
+        assert!(reminder_due(now, sleep_date, "22:00"));
+        assert!(!reminder_due(
+            now,
+            NaiveDate::from_ymd_opt(2026, 10, 14).unwrap(),
+            "22:00"
+        ));
+    }
+
+    #[test]
+    fn sleep_records_reject_future_dates() {
+        let dir = temp_dir("future");
+        let ctx = Ctx {
+            store: crate::store::Store::new(dir.clone()),
+        };
+        let added = ctx
+            .sleep_add(SleepAddInput {
+                title: "夜间作息".into(),
+                bedtime: "23:00".into(),
+                wake_time: "07:00".into(),
+                ..SleepAddInput::default()
+            })
+            .unwrap();
+        let id = added["data"]["id"].as_str().unwrap();
+        let future = (Local::now().date_naive() + Duration::days(1))
+            .format("%Y-%m-%d")
+            .to_string();
+        assert!(ctx.sleep_start(id, &future).is_err());
+        assert!(ctx
+            .sleep_log(
+                id,
+                &future,
+                &format!("{}T23:00", future),
+                &format!("{}T07:00", future),
+                "",
+            )
+            .is_err());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn repeated_start_and_wake_do_not_overwrite_actual_times() {
+        let dir = temp_dir("idempotent");
+        let ctx = Ctx {
+            store: crate::store::Store::new(dir.clone()),
+        };
+        let added = ctx
+            .sleep_add(SleepAddInput {
+                title: "夜间作息".into(),
+                bedtime: "23:00".into(),
+                wake_time: "07:00".into(),
+                ..SleepAddInput::default()
+            })
+            .unwrap();
+        let id = added["data"]["id"].as_str().unwrap();
+        let date = Local::now().date_naive().format("%Y-%m-%d").to_string();
+        let first = ctx.sleep_start(id, &date).unwrap();
+        let first_asleep = first["data"]["details"]["record"]["fell_asleep_at"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let second = ctx.sleep_start(id, &date).unwrap();
+        assert_eq!(
+            second["data"]["details"]["record"]["fell_asleep_at"],
+            first_asleep
+        );
+        let first_wake = ctx.sleep_wake(id, &date).unwrap();
+        let wake_at = first_wake["data"]["details"]["record"]["woke_at"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        assert!(ctx.sleep_wake(id, &date).is_err());
+        assert_eq!(
+            ctx.store
+                .load()
+                .unwrap()
+                .sleep_records
+                .iter()
+                .find(|record| record.plan_id == id && record.sleep_date == date)
+                .and_then(|record| record.woke_at.as_deref()),
+            Some(wake_at.as_str())
+        );
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

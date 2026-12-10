@@ -32,6 +32,9 @@ impl Ctx {
         };
         let start_s = parse_time(&start)?;
         let end_s = parse_time(&end)?;
+        if start_s.is_empty() && !end_s.is_empty() {
+            return err("结束时间需要同时设置开始时间".into());
+        }
         if !start_s.is_empty() && !end_s.is_empty() && end_s < start_s {
             return err(format!(
                 "结束时间 ({}) 不能早于开始时间 ({})",
@@ -301,6 +304,8 @@ impl Ctx {
                 if e < s {
                     return Err(format!("结束时间 ({}) 不能早于开始时间 ({})", e, s));
                 }
+            } else if t.start.is_none() && t.end.is_some() {
+                return Err("结束时间需要同时设置开始时间".into());
             }
             if let Some(v) = priority {
                 if !v.trim().is_empty() {

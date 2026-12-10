@@ -95,10 +95,12 @@ pub fn fe_save_settings(app: AppHandle, patch: Value) -> AppResult<()> {
     {
         return Err(format!("未知设置字段: {}", unknown).into());
     }
-    let before = c.store.load()?;
-    let previous_autostart = before.settings.autostart;
     let requested_autostart = optional_bool(&patch, "autostart")?;
+    let mut previous_autostart = None;
     c.store.with_lock(2000, |data| {
+        if requested_autostart.is_some() {
+            previous_autostart = Some(data.settings.autostart);
+        }
         if let Some(theme) = optional_string(&patch, "theme")? {
             data.settings.theme = match theme {
                 "dark" => crate::model::Theme::Dark,
@@ -166,14 +168,24 @@ pub fn fe_save_settings(app: AppHandle, patch: Value) -> AppResult<()> {
         }
         Ok(())
     })?;
-    if let Some(value) = requested_autostart.filter(|value| *value != previous_autostart) {
+    if let Some(value) = requested_autostart.filter(|value| previous_autostart != Some(*value)) {
         if let Err(error) = crate::autostart::set_enabled(value) {
+            let previous = previous_autostart.unwrap_or(value);
             let rollback = c.store.with_lock(2000, |data| {
-                data.settings.autostart = previous_autostart;
+                // Do not overwrite a newer writer's choice while compensating for
+                // an OS-level autostart failure.
+                if data.settings.autostart == value {
+                    data.settings.autostart = previous;
+                }
                 Ok(())
             });
             return match rollback {
-                Ok(()) => Err(error.into()),
+                Ok(()) => {
+                    if let Ok(data) = c.store.load() {
+                        crate::publish_data_change(&app, data);
+                    }
+                    Err(error.into())
+                }
                 Err(rollback_error) => {
                     Err(format!("{}；恢复开机自启设置失败: {}", error, rollback_error).into())
                 }

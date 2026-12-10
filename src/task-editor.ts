@@ -1,55 +1,58 @@
+// 编辑任务：所有字段都在一张弹层里，分「时间」和「归类」两组
 import type { Task } from "./types.ts";
 import { taskEditArgs } from "./cli-args.ts";
 import { el, taskQuadrant, type RenderOpts } from "./ui-shared.ts";
+import { openSheet } from "./sheet.ts";
 
-let closeTaskEditor: (() => void) | undefined;
+function field(label: string, control: HTMLElement, wide = false): HTMLElement {
+  const node = el("label", { class: `field${wide ? " field-wide" : ""}` }, el("span", {}, label), control);
+  control.setAttribute("aria-label", label);
+  return node;
+}
+
+function textInput(type: string, name: string, value: string): HTMLInputElement {
+  const control = el("input", { type, name });
+  control.value = value;
+  return control;
+}
+
+function select(name: string, label: string, items: ReadonlyArray<readonly [string, string]>, value: string): HTMLSelectElement {
+  const control = document.createElement("select");
+  control.name = name;
+  control.setAttribute("aria-label", label);
+  for (const [key, text] of items) control.append(new Option(text, key));
+  control.value = value;
+  return control;
+}
 
 export function openTaskEditor(task: Task, opts: RenderOpts): void {
-  closeTaskEditor?.();
-  const backdrop = el("div", { class: "task-editor-backdrop" });
-  const dialog = el("div", { class: "task-editor", role: "dialog", "aria-modal": "true", "aria-label": "编辑任务" });
-  dialog.tabIndex = -1;
-  const appRoot = document.getElementById("app");
-  const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-  const form = document.createElement("form");
-  const input = (type: string, value: string) => {
-    const control = document.createElement("input");
-    control.type = type;
-    control.value = value;
-    return control;
-  };
-  const select = (items: ReadonlyArray<readonly [string, string]>, value: string) => {
-    const control = document.createElement("select");
-    for (const [key, label] of items) {
-      const option = document.createElement("option");
-      option.value = key;
-      option.textContent = label;
-      control.append(option);
-    }
-    control.value = value;
-    return control;
-  };
-  const field = (name: string, control: HTMLElement) =>
-    el("label", { class: "task-editor-field" }, el("span", {}, name), control);
-  const title = input("text", task.title);
+  const title = textInput("text", "title", task.title);
   title.required = true;
-  const date = input("date", task.date);
-  const start = input("time", task.start || "");
-  const end = input("time", task.end || "");
-  const remind = input("time", task.remind_at || "");
-  const kind = select([["normal", "待办"], ["deadline", "截止"], ["goal", "长期目标"]], task.kind);
+  const date = textInput("date", "date", task.date);
+  const start = textInput("time", "start", task.start || "");
+  const end = textInput("time", "end", task.end || "");
+  const remind = textInput("time", "remind", task.remind_at || "");
+  const tags = textInput("text", "tags", task.tags.join(","));
+  const notes = el("textarea", { name: "notes", rows: "3", placeholder: "可选备注" });
+  notes.value = task.notes;
+
+  const kind = select("kind", "类型", [["normal", "待办"], ["deadline", "截止"], ["goal", "长期目标"]], task.kind);
   const quadrant = select(
+    "quadrant",
+    "四象限",
     [["q1", "Q1 · 重要且紧急"], ["q2", "Q2 · 重要不紧急"], ["q3", "Q3 · 不重要但紧急"], ["q4", "Q4 · 不重要不紧急"]],
     taskQuadrant(task),
   );
-  const repeat = select([["none", "不重复"], ["daily", "每天"], ["weekly", "每周"], ["monthly", "每月"]], task.repeat || "none");
-  const priority = select([["normal", "普通"], ["high", "高"], ["low", "低"]], task.priority);
+  const repeat = select("repeat", "重复", [["none", "不重复"], ["daily", "每天"], ["weekly", "每周"], ["monthly", "每月"]], task.repeat || "none");
+  const priority = select("priority", "优先级", [["normal", "普通"], ["high", "高"], ["low", "低"]], task.priority);
   const project = select(
-    [["", "未归属项目"], ...opts.data.projects
-      .filter((item) => !item.archived || item.id === task.project_id)
-      .map((item) => [item.id, item.name] as const)],
+    "project",
+    "项目",
+    [["", "未归属项目"], ...opts.data.projects.filter((item) => !item.archived || item.id === task.project_id).map((item) => [item.id, item.name] as const)],
     task.project_id || "",
   );
+
+  // 上级任务不能是自己，也不能是自己的后代
   const descendants = new Set<string>();
   const childrenByParent = new Map<string, Task[]>();
   for (const item of opts.data.tasks) {
@@ -69,11 +72,12 @@ export function openTaskEditor(task: Task, opts: RenderOpts): void {
     }
   }
   const parent = select(
-    [["", "项目根任务"], ...opts.data.tasks
-      .filter((item) => item.id !== task.id && !descendants.has(item.id) && item.repeat === "none")
-      .map((item) => [item.id, item.title] as const)],
+    "parent",
+    "上级任务",
+    [["", "项目根任务"], ...opts.data.tasks.filter((item) => item.id !== task.id && !descendants.has(item.id) && item.repeat === "none").map((item) => [item.id, item.title] as const)],
     task.parent_id || "",
   );
+
   const syncLocation = () => {
     const selectedParent = opts.data.tasks.find((item) => item.id === parent.value);
     project.disabled = Boolean(selectedParent);
@@ -81,10 +85,7 @@ export function openTaskEditor(task: Task, opts: RenderOpts): void {
   };
   parent.addEventListener("change", syncLocation);
   syncLocation();
-  const tags = input("text", task.tags.join(","));
-  const notes = document.createElement("textarea");
-  notes.value = task.notes;
-  notes.rows = 3;
+
   const syncKind = () => {
     date.required = kind.value !== "goal";
     repeat.disabled = kind.value === "goal";
@@ -100,54 +101,36 @@ export function openTaskEditor(task: Task, opts: RenderOpts): void {
   });
   syncKind();
 
-  const close = () => {
-    document.removeEventListener("keydown", onKeyDown);
-    if (appRoot) appRoot.inert = false;
-    backdrop.remove();
-    if (closeTaskEditor === close) closeTaskEditor = undefined;
-    if (previouslyFocused?.isConnected) previouslyFocused.focus();
-  };
-  closeTaskEditor = close;
-  const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key === "Escape") {
-      close();
-      return;
-    }
-    if (event.key !== "Tab") return;
-    const focusable = Array.from(dialog.querySelectorAll<HTMLElement>(
-      'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
-    )).filter((element) => element.getAttribute("aria-hidden") !== "true" && element.getClientRects().length > 0);
-    if (focusable.length === 0) {
-      event.preventDefault();
-      dialog.focus();
-      return;
-    }
-    const first = focusable[0];
-    const last = focusable[focusable.length - 1];
-    if (event.shiftKey && (document.activeElement === first || !dialog.contains(document.activeElement))) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && (document.activeElement === last || !dialog.contains(document.activeElement))) {
-      event.preventDefault();
-      first.focus();
-    }
-  };
-  document.addEventListener("keydown", onKeyDown);
-  backdrop.addEventListener("mousedown", (event) => { if (event.target === backdrop) close(); });
-  const cancel = el("button", { type: "button", class: "task-editor-cancel" }, "取消");
-  cancel.addEventListener("click", close);
-  const save = el("button", { type: "submit", class: "task-editor-save" }, "保存");
-  form.append(
-    field("标题", title),
-    el("div", { class: "task-editor-grid" }, field("类型", kind), field("四象限", quadrant)),
-    el("div", { class: "task-editor-grid" }, field("项目", project), field("上级任务", parent)),
-    field("日期", date),
-    el("div", { class: "task-editor-grid" }, field("开始", start), field("结束", end)),
-    el("div", { class: "task-editor-grid" }, field("重复", repeat), field("提醒时间", remind)),
-    el("div", { class: "task-editor-grid" }, field("优先级", priority), field("标签（逗号分隔）", tags)),
-    field("备注", notes),
-    el("div", { class: "task-editor-actions" }, cancel, save),
+  const form = el(
+    "form",
+    { class: "sheet-form" },
+    field("标题", title, true),
+    el(
+      "section",
+      { class: "sheet-section" },
+      el("h3", {}, "时间"),
+      el(
+        "div",
+        { class: "form-grid-3" },
+        field(kind.value === "deadline" ? "截止日期" : "日期", date),
+        field("开始", start),
+        field("结束", end),
+      ),
+      el("div", { class: "form-grid" }, field("重复", repeat), field("提醒时间", remind)),
+    ),
+    el(
+      "section",
+      { class: "sheet-section" },
+      el("h3", {}, "归类"),
+      el("div", { class: "form-grid" }, field("类型", kind), field("四象限", quadrant)),
+      el("div", { class: "form-grid" }, field("项目", project), field("上级任务", parent)),
+      el("div", { class: "form-grid" }, field("优先级", priority), field("标签（逗号分隔）", tags)),
+    ),
+    field("备注", notes, true),
   );
+  form.id = "task-editor-form";
+
+  const save = el("button", { type: "submit", class: "btn btn-primary", form: form.id }, "保存");
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (start.value && end.value && end.value < start.value) {
@@ -171,13 +154,13 @@ export function openTaskEditor(task: Task, opts: RenderOpts): void {
       ["tags", task.tags.join(","), tags.value.trim()],
       ["notes", task.notes, notes.value],
     ]);
-    if (args.length === 3 || (await opts.onCall(args)).ok) {
-      close();
-    }
+    if (args.length === 3 || (await opts.onCall(args)).ok) handle.close();
   });
-  dialog.append(el("div", { class: "task-editor-head" }, el("h2", {}, "编辑任务"), el("span", {}, task.id)), form);
-  backdrop.append(dialog);
-  document.body.append(backdrop);
-  if (appRoot) appRoot.inert = true;
-  title.focus();
+
+  const handle = openSheet({
+    title: "编辑任务",
+    body: () => form,
+    focus: title,
+    actions: (close) => [el("span", { class: "spacer" }), el("button", { type: "button", class: "btn", onclick: close }, "取消"), save],
+  });
 }

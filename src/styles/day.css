@@ -1,0 +1,398 @@
+/* ============================================================
+   4. 今日时间轴 + 任务行
+   ------------------------------------------------------------
+   带时间的任务按开始时间落在刻度上；没有时间的任务用 .is-row 排成列表。
+   ============================================================ */
+
+/* ---------- 时间轴 ---------- */
+.timeline {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  border-top: 1px solid var(--border);
+}
+
+.timeline-canvas {
+  position: relative;
+  margin: 12px 0 28px;
+  cursor: crosshair;
+}
+
+.hour {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 0;
+  border-top: 1px solid var(--border-soft);
+}
+
+.hour-label {
+  position: absolute;
+  left: 0;
+  top: -9px;
+  width: 30px;
+  font-family: var(--font-display);
+  font-size: 11px;
+  line-height: 18px;
+  text-align: right;
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.hour.is-past .hour-label {
+  opacity: 0.5;
+}
+
+/* 半小时刻度：一小段短线，不贯穿整行 */
+.hour::after {
+  content: "";
+  position: absolute;
+  left: 34px;
+  top: calc(var(--hour) / 2);
+  width: 6px;
+  border-top: 1px solid var(--border);
+}
+
+/* 已经过去的时间：淡淡地压一层 */
+.timeline-past {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  background: color-mix(in srgb, var(--text) 3.5%, transparent);
+  pointer-events: none;
+}
+
+.slot {
+  position: absolute;
+  padding: 2px 0;
+}
+
+.slot > .task {
+  height: 100%;
+}
+
+/* 「现在」线：全应用唯一的信号红横线 */
+.now-line {
+  position: absolute;
+  left: 36px;
+  right: 0;
+  z-index: 4;
+  height: 0;
+  border-top: 1.5px solid var(--red);
+  pointer-events: none;
+}
+
+.now-line::before {
+  content: "";
+  position: absolute;
+  left: -4.5px;
+  top: -4.5px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--red);
+}
+
+.now-label {
+  position: absolute;
+  right: 0;
+  top: -10px;
+  height: 19px;
+  padding: 0 7px;
+  border-radius: 2px;
+  background: var(--red);
+  color: var(--on-signal);
+  font-family: var(--font-display);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 19px;
+  font-variant-numeric: tabular-nums;
+}
+
+.timeline-empty {
+  position: absolute;
+  left: var(--gutter);
+  right: 0;
+  top: 88px;
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--text-faint);
+  pointer-events: none;
+}
+
+/* ---------- 任务 ---------- */
+.task {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  padding: 9px 8px 9px 11px;
+  border: 1px solid var(--border-soft);
+  border-left: 3px solid var(--pri-normal);
+  border-radius: var(--radius);
+  background: var(--card);
+  transition: background 0.12s, border-color 0.12s;
+}
+
+.task:hover {
+  border-color: var(--border);
+  background: var(--card-hover);
+}
+
+.task.pri-high {
+  border-left-color: var(--pri-high);
+}
+
+.task.pri-low {
+  border-left-color: var(--pri-low);
+}
+
+.task.is-deadline {
+  border-left-color: var(--red);
+}
+
+.task.is-goal {
+  border-left-color: var(--teal);
+}
+
+.task.is-done {
+  background: none;
+}
+
+.task.is-done .task-title {
+  color: var(--text-faint);
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+
+.task-check {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  border: 1.5px solid var(--text-faint);
+  border-radius: 50%;
+  color: transparent;
+  transition: border-color 0.12s, background 0.12s, color 0.12s, transform 0.12s;
+}
+
+.task-check:hover {
+  border-color: var(--accent);
+  transform: scale(1.1);
+}
+
+.task.is-done .task-check {
+  background: var(--green);
+  border-color: var(--green);
+  color: var(--on-signal);
+}
+
+.task-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.task-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+
+.task-time {
+  flex: none;
+  font-family: var(--font-display);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--teal);
+  font-variant-numeric: tabular-nums;
+}
+
+.task-title {
+  min-width: 0;
+  font-size: 14px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  cursor: text;
+}
+
+.task-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+}
+
+.task-notes {
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--text-dim);
+  overflow-wrap: anywhere;
+}
+
+.task-actions {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+
+.task:hover .task-actions,
+.task:focus-within .task-actions {
+  opacity: 1;
+}
+
+.task-act {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 4px;
+  color: var(--text-faint);
+  transition: background 0.12s, color 0.12s;
+}
+
+.task-act:hover {
+  background: var(--bg-soft);
+  color: var(--text);
+}
+
+.task-act.is-danger:hover {
+  color: var(--red);
+}
+
+/* 时间轴上的矮块：压成一行，时间、标题、标签依次排开 */
+.task.is-compact {
+  align-items: center;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.task.is-compact .task-main {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+}
+
+.task.is-compact .task-head {
+  flex: 0 1 auto;
+}
+
+.task.is-compact .task-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.task.is-compact .task-meta {
+  flex: 0 1 auto;
+  flex-wrap: nowrap;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.task.is-compact .task-notes {
+  display: none;
+}
+
+/* 列表行：侧栏、项目树、象限里共用 */
+.task.is-row {
+  padding: 8px 2px 8px 4px;
+  border: 0;
+  border-bottom: 1px solid var(--border-soft);
+  border-radius: 0;
+  background: none;
+}
+
+.task.is-row:hover {
+  background: var(--card-hover);
+}
+
+.task.is-row.pri-high .task-title::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--pri-high);
+  vertical-align: 2px;
+}
+
+.task.is-row .task-notes {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+/* 双击标题行内编辑 */
+.task-inline-input {
+  width: 100%;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  background: var(--bg);
+  font-size: 14px;
+  outline: none;
+}
+
+/* ---------- 任务树（项目模式） ---------- */
+.task-tree-node {
+  position: relative;
+  padding-left: 26px;
+}
+
+/* 竖线穿过父任务的勾选圆心，横向短线接到子任务：一段线路图 */
+.task-tree-node::before {
+  content: "";
+  position: absolute;
+  left: 12.5px;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--border);
+}
+
+.task-tree-node > .task::after {
+  content: "";
+  position: absolute;
+  left: -13px;
+  top: 18px;
+  width: 15px;
+  height: 1px;
+  background: var(--border);
+}
+
+.task-child-form {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 0 6px 30px;
+}
+
+.task-child-form input {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  font-size: 13px;
+  outline: none;
+}
+
+.task-child-form input:focus {
+  border-color: var(--accent);
+}

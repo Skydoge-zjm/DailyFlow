@@ -1,201 +1,234 @@
+// 任务行：时间轴上的「块」和列表里的「行」共用同一套结构
 import type { Task } from "./types.ts";
 import type { RenderOpts } from "./ui-shared.ts";
 import { el, taskQuadrant } from "./ui-shared.ts";
 import { taskDeleteArgs, taskEditArgs, taskToggleArgs, undoArgs } from "./cli-args.ts";
+import { dueLabel, shortDate, todayStr } from "./dates.ts";
+import { icon } from "./icons.ts";
 import { openTaskEditor } from "./task-editor.ts";
 
-const QUADRANT_META = {
+export const QUADRANT_META = {
   q1: { label: "重要且紧急", short: "Q1" },
   q2: { label: "重要不紧急", short: "Q2" },
   q3: { label: "不重要但紧急", short: "Q3" },
   q4: { label: "不重要不紧急", short: "Q4" },
 } as const;
 
-function fmtDate(d: Date): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const REPEAT_LABELS = { daily: "每天", weekly: "每周", monthly: "每月" } as const;
+
+export interface TaskItemOptions {
+  /** row = 列表行（侧栏、项目树、象限）；缺省为时间轴上的块 */
+  variant?: "block" | "row";
+  /** 时间轴矮块：压成一行 */
+  compact?: boolean;
+  /** 时间轴块上显示的时间文字 */
+  timeLabel?: string;
+  showDate?: boolean;
+  tree?: Map<string, Task[]>;
+  ancestors?: ReadonlySet<string>;
 }
 
-function daysUntil(date: string): number {
-  const target = new Date(date + "T00:00:00");
-  const today = new Date();
-  const start = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-  return Math.round((target.getTime() - start.getTime()) / 86400000);
+export function timeLabelOf(task: Task): string {
+  return task.start ? `${task.start}${task.end ? `–${task.end}` : ""}` : "";
 }
 
-export function taskItem(
-  t: Task,
-  opts: RenderOpts,
-  showDate = false,
-  treeChildren?: Map<string, Task[]>,
-  ancestors: ReadonlySet<string> = new Set(),
-): HTMLElement {
-  const today = fmtDate(new Date());
-  const overdue = !t.done && t.date !== "" && t.date < today && t.kind !== "goal";
-  const children = treeChildren?.get(t.id) || [];
-  const meta: (Node | string | null)[] = [];
-  const quadrant = taskQuadrant(t);
-  meta.push(el("span", { class: `quadrant-chip quadrant-chip-${quadrant}` }, QUADRANT_META[quadrant].short));
-  if (t.project_id && !treeChildren) {
-    const project = opts.data.projects.find((item) => item.id === t.project_id);
-    if (project) meta.push(el("span", { class: "project-chip" }, project.name));
+export function taskItem(task: Task, opts: RenderOpts, options: TaskItemOptions = {}): HTMLElement {
+  const today = todayStr();
+  const quadrant = taskQuadrant(task);
+  const isTree = Boolean(options.tree);
+  const isRow = options.variant === "row";
+  const overdue = !task.done && task.date !== "" && task.date < today && task.kind !== "goal";
+  const children = options.tree?.get(task.id) || [];
+
+  const chips: HTMLElement[] = [];
+  if (isRow && task.start) chips.push(el("span", { class: "chip chip-time" }, timeLabelOf(task)));
+  chips.push(el("span", { class: `chip chip-q ${quadrant}`, title: QUADRANT_META[quadrant].label }, QUADRANT_META[quadrant].short));
+  if (task.project_id && !isTree) {
+    const project = opts.data.projects.find((item) => item.id === task.project_id);
+    if (project) chips.push(el("span", { class: "chip chip-project" }, project.name));
   }
-  if (t.parent_id && !treeChildren) {
-    const parent = opts.data.tasks.find((item) => item.id === t.parent_id);
-    if (parent) meta.push(el("span", { class: "task-parent-chip" }, `↳ ${parent.title}`));
+  if (task.parent_id && !isTree) {
+    const parent = opts.data.tasks.find((item) => item.id === task.parent_id);
+    if (parent) chips.push(el("span", { class: "chip chip-parent" }, `上级：${parent.title}`));
   }
-  if (showDate) meta.push(el("span", { class: "date-chip" }, t.date || "无目标日"));
-  if (t.start) meta.push(el("span", { class: "time-chip" }, `◷ ${t.start}${t.end ? "–" + t.end : ""}`));
-  if (t.remind_at) meta.push(el("span", { class: "remind-chip" }, `提醒 ${t.remind_at}`));
-  if (t.repeat && t.repeat !== "none") {
-    const labels = { daily: "每天", weekly: "每周", monthly: "每月" };
-    meta.push(el("span", { class: "repeat-chip" }, labels[t.repeat]));
+  if (options.showDate) chips.push(el("span", { class: "chip chip-date" }, task.date ? shortDate(task.date) : "无日期"));
+  if (task.remind_at) chips.push(el("span", { class: "chip chip-remind" }, `提醒 ${task.remind_at}`));
+  if (task.repeat && task.repeat !== "none") chips.push(el("span", { class: "chip chip-repeat" }, REPEAT_LABELS[task.repeat]));
+  if (overdue) chips.push(el("span", { class: "chip chip-due" }, "已逾期"));
+  if (task.kind === "deadline" && task.date) {
+    const due = dueLabel(task.date, today);
+    chips.push(el("span", { class: `chip ${due.urgent ? "chip-due" : "chip-soon"}` }, due.text));
   }
-  if (overdue) meta.push(el("span", { class: "overdue" }, "已逾期"));
-  if (t.kind === "deadline" && t.date) {
-    const n = daysUntil(t.date);
-    const label = n === 0 ? "今天截止" : n === 1 ? "明天截止" : `剩 ${n} 天`;
-    meta.push(el("span", { class: n <= 1 ? "overdue" : "kind-chip" }, `↘ ${label}`));
+  if (task.kind === "goal") {
+    chips.push(el("span", { class: "chip chip-goal" }, task.date ? `目标日 ${shortDate(task.date)}` : "长期"));
   }
-  if (t.kind === "goal") {
-    if (t.date) meta.push(el("span", { class: "kind-chip goal-chip" }, `◎ 目标日 ${t.date.slice(5)}`));
-    else meta.push(el("span", { class: "kind-chip goal-chip" }, "◎ 长期"));
-  }
-  if (treeChildren && children.length) {
+  if (isTree && children.length) {
     const doneChildren = children.filter((child) => child.done).length;
-    meta.push(el("span", { class: "subtask-chip" }, `子任务 ${doneChildren}/${children.length}`));
+    chips.push(el("span", { class: "chip chip-sub" }, `子任务 ${doneChildren}/${children.length}`));
   }
-  meta.push(...t.tags.map((tag) => el("span", { class: "tag-chip" }, tag)));
+  for (const tag of task.tags) chips.push(el("span", { class: "chip chip-tag" }, tag));
 
-  const titleEl = el("div", { class: "task-title" }, t.title);
-  const project = t.project_id ? opts.data.projects.find((item) => item.id === t.project_id) : undefined;
-  let childTitle: HTMLInputElement | undefined;
+  const titleEl = el("span", { class: "task-title", title: "双击编辑" }, task.title);
+  titleEl.addEventListener("dblclick", () => beginInlineEdit(titleEl, task, opts));
+
+  const check = el(
+    "button",
+    {
+      class: "task-check",
+      type: "button",
+      title: task.done ? "标记未完成" : "完成",
+      "aria-label": task.done ? `把「${task.title}」标为未完成` : `完成「${task.title}」`,
+      "aria-pressed": String(task.done),
+      "data-focus-key": `check-${task.id}`,
+      onclick: async () => {
+        await opts.onCall(taskToggleArgs(task.id));
+      },
+    },
+    task.done ? icon("check", 12) : null,
+  );
+
+  const actions = el(
+    "div",
+    { class: "task-actions" },
+    el(
+      "button",
+      {
+        class: "task-act",
+        type: "button",
+        title: "编辑",
+        "aria-label": `编辑「${task.title}」`,
+        "data-focus-key": `edit-${task.id}`,
+        onclick: () => openTaskEditor(task, opts),
+      },
+      icon("edit", 15),
+    ),
+    el(
+      "button",
+      {
+        class: "task-act is-danger",
+        type: "button",
+        title: "删除",
+        "aria-label": `删除「${task.title}」`,
+        "data-focus-key": `del-${task.id}`,
+        onclick: async () => {
+          const result = await opts.onCall(taskDeleteArgs(task.id));
+          if (result.ok) {
+            window.__dailyflow.undoToast("已删除任务", async () => {
+              await opts.onCall(undoArgs(task.id));
+            });
+          }
+        },
+      },
+      icon("trash", 15),
+    ),
+  );
+
+  const item = el(
+    "article",
+    {
+      class: `task pri-${task.priority}${isRow ? " is-row" : " is-block"}${options.compact ? " is-compact" : ""}${task.done ? " is-done" : ""}${task.kind === "goal" ? " is-goal" : ""}${task.kind === "deadline" ? " is-deadline" : ""}`,
+      "data-task-id": task.id,
+    },
+    check,
+    el(
+      "div",
+      { class: "task-main" },
+      el("div", { class: "task-head" }, options.timeLabel ? el("span", { class: "task-time" }, options.timeLabel) : null, titleEl),
+      el("div", { class: "task-meta" }, ...chips),
+      task.notes ? el("p", { class: "task-notes" }, task.notes) : null,
+    ),
+    actions,
+  );
+
+  if (!isTree) return item;
+
+  // —— 任务树：子任务表单 + 递归子节点 ——
+  const project = task.project_id ? opts.data.projects.find((entry) => entry.id === task.project_id) : undefined;
+  const ancestors = options.ancestors ?? new Set<string>();
+  if (ancestors.has(task.id)) return item;
+
   let childForm: HTMLFormElement | undefined;
-  if (treeChildren && t.repeat === "none" && !project?.archived && !ancestors.has(t.id)) {
-    childTitle = el("input", {
-      type: "text",
-      placeholder: "子任务名称",
-      "aria-label": `为 ${t.title} 添加子任务`,
-    });
-    childForm = el("form", { class: "task-child-form", hidden: "" },
+  if (task.repeat === "none" && !project?.archived) {
+    const childTitle = el("input", { type: "text", placeholder: "子任务名称", "aria-label": `为「${task.title}」添加子任务` });
+    childForm = el(
+      "form",
+      { class: "task-child-form", hidden: "" },
       childTitle,
-      el("button", { type: "submit", class: "task-child-submit" }, "添加"),
-      el("button", { type: "button", class: "task-child-cancel" }, "取消"),
+      el("button", { type: "submit", class: "btn btn-sm btn-primary" }, "添加"),
+      el("button", { type: "button", class: "btn btn-sm btn-ghost" }, "取消"),
     );
-    childForm.querySelector<HTMLButtonElement>(".task-child-cancel")!.addEventListener("click", () => {
+    childForm.querySelector<HTMLButtonElement>(".btn-ghost")!.addEventListener("click", () => {
       childForm!.hidden = true;
-      childTitle!.value = "";
+      childTitle.value = "";
     });
     childForm.addEventListener("submit", async (event) => {
       event.preventDefault();
-      const title = childTitle!.value.trim();
+      const title = childTitle.value.trim();
       if (!title) {
-        childTitle!.focus();
+        childTitle.focus();
         return;
       }
-      const args = ["task", "add", title, "--parent", t.id];
-      if (t.date) args.push("--date", t.date);
+      const args = ["task", "add", title, "--parent", task.id];
+      if (task.date) args.push("--date", task.date);
       const result = await opts.onCall(args);
       if (result.ok) {
-        childTitle!.value = "";
+        childTitle.value = "";
         childForm!.hidden = true;
       }
     });
-  }
-  const addChild = childForm
-    ? el("button", {
-        class: "task-child-add",
-        type: "button",
-        title: "添加子任务",
-        "aria-label": `为 ${t.title} 添加子任务`,
-        onclick: () => {
-          childForm!.hidden = !childForm!.hidden;
-          if (!childForm!.hidden) childTitle!.focus();
+    actions.prepend(
+      el(
+        "button",
+        {
+          class: "task-act",
+          type: "button",
+          title: "添加子任务",
+          "aria-label": `为「${task.title}」添加子任务`,
+          onclick: () => {
+            childForm!.hidden = !childForm!.hidden;
+            if (!childForm!.hidden) childTitle.focus();
+          },
         },
-      }, "+")
-    : null;
-  const item = el(
-    "div",
-    { class: `task-item pri-${t.priority}${t.done ? " done" : ""}` },
-    el("button", {
-      class: "task-check",
-      title: t.done ? "标记未完成" : "完成",
-      onclick: async () => {
-        await opts.onCall(taskToggleArgs(t.id));
-      },
-    }, t.done ? el("span", { class: "task-checkmark", "aria-hidden": "true" }) : null),
-    el("div", { class: "task-body" },
-      titleEl,
-      el("div", { class: "task-meta" }, ...meta),
-      t.notes ? el("div", { class: "task-meta" }, t.notes) : null,
-    ),
-    el("button", {
-      class: "task-edit",
-      title: "编辑任务",
-      "aria-label": `编辑 ${t.title}`,
-      "data-focus-key": `task-edit-${t.id}`,
-      onclick: () => openTaskEditor(t, opts),
-    }, "编辑"),
-    addChild,
-    el("button", {
-      class: "task-del",
-      title: "删除",
-      onclick: async () => {
-        const res = await opts.onCall(taskDeleteArgs(t.id));
-        if (res.ok) {
-            window.__dailyflow.undoToast("已删除任务", async () => {
-            await opts.onCall(undoArgs(t.id));
-          });
-        }
-      },
-    }, "✕"),
-  );
-  if (t.kind === "goal") item.classList.add("is-goal");
-  if (t.kind === "deadline") item.classList.add("is-deadline");
-  item.classList.add(`quadrant-${quadrant}`);
+        icon("plus", 15),
+      ),
+    );
+  }
 
-  // 双击标题 → 行内编辑（标题 + 时间），Enter 保存 / Esc 取消
-  titleEl.addEventListener("dblclick", () => beginInlineEdit(titleEl, t, opts));
-  titleEl.title = "双击编辑";
-
-  if (!treeChildren) return item;
-  if (ancestors.has(t.id)) return item;
   const nextAncestors = new Set(ancestors);
-  nextAncestors.add(t.id);
+  nextAncestors.add(task.id);
   const node = el("div", { class: `task-tree-node${children.length ? " has-children" : ""}` }, item);
   if (childForm) node.append(childForm);
   for (const child of children) {
-    node.append(taskItem(child, opts, true, treeChildren, nextAncestors));
+    node.append(taskItem(child, opts, { variant: "row", showDate: true, tree: options.tree, ancestors: nextAncestors }));
   }
   return node;
 }
 
-/** 双击行内编辑：标题输入框替换标题文本，可选时间输入框 */
-function beginInlineEdit(titleEl: HTMLElement, t: Task, opts: RenderOpts): void {
-  if (titleEl.querySelector("input")) return; // 已在编辑
-  const old = t.title;
-  const input = document.createElement("input");
-  input.className = "task-inline-input";
+/** 双击行内编辑：标题输入框替换标题文本，Enter 保存 / Esc 取消 */
+function beginInlineEdit(titleEl: HTMLElement, task: Task, opts: RenderOpts): void {
+  if (titleEl.parentElement?.querySelector(".task-inline-input")) return;
+  const old = task.title;
+  const input = el("input", { class: "task-inline-input", type: "text", "aria-label": "任务标题" });
   input.value = old;
   titleEl.replaceWith(input);
   input.focus();
   input.setSelectionRange(input.value.length, input.value.length);
 
-  let done = false;
+  let finished = false;
   const finish = async (save: boolean) => {
-    if (done) return;
-    done = true;
-    const val = input.value.trim();
-    if (save && val && val !== old) {
-      await opts.onCall(taskEditArgs(t.id, [["title", old, val]]));
+    if (finished) return;
+    finished = true;
+    const value = input.value.trim();
+    if (save && value && value !== old) {
+      await opts.onCall(taskEditArgs(task.id, [["title", old, value]]));
     }
     window.__dailyflow.rerender();
   };
-  input.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && (e.isComposing || e.keyCode === 229)) return;
-    if (e.key === "Enter") void finish(true);
-    else if (e.key === "Escape") void finish(false);
-    e.stopPropagation();
+  input.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && (event.isComposing || event.keyCode === 229)) return;
+    if (event.key === "Enter") void finish(true);
+    else if (event.key === "Escape") void finish(false);
+    event.stopPropagation();
   });
   input.addEventListener("blur", () => void finish(true));
 }
-

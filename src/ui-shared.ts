@@ -36,3 +36,10 @@ export function el<K extends keyof HTMLElementTagNameMap>(
 export function taskQuadrant(task: Task): Quadrant {
   return task.quadrant || "q2";
 }
+
+/** 任务/习惯等可勾选对象的筛选口径 */
+export type OpenFilter = "all" | "open" | "done";
+
+export function matchesFilter(done: boolean, filter: OpenFilter): boolean {
+  return filter === "all" || (filter === "open" ? !done : done);
+}

@@ -540,6 +540,45 @@ mod tests {
     }
 
     #[test]
+    fn task_end_time_requires_a_start_time() {
+        let dir = temp_dir("end-without-start");
+        let ctx = context(dir.clone());
+
+        assert!(ctx
+            .task_add(TaskAddInput {
+                title: "无开始时间".into(),
+                date: "today".into(),
+                end: "10:00".into(),
+                ..TaskAddInput::default()
+            })
+            .is_err());
+
+        let added = ctx
+            .task_add(TaskAddInput {
+                title: "有开始时间".into(),
+                date: "today".into(),
+                start: "09:00".into(),
+                end: "10:00".into(),
+                ..TaskAddInput::default()
+            })
+            .unwrap();
+        let id = added["data"]["id"].as_str().unwrap();
+        assert!(ctx
+            .task_edit(
+                id,
+                TaskEditPatch {
+                    start: Some(""),
+                    ..TaskEditPatch::default()
+                },
+            )
+            .is_err());
+        let task = ctx.store.load().unwrap().task(id).unwrap().clone();
+        assert_eq!(task.start.as_deref(), Some("09:00"));
+        assert_eq!(task.end.as_deref(), Some("10:00"));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn concurrent_task_toggles_are_atomic() {
         let dir = temp_dir("toggle");
         let ctx = context(dir.clone());

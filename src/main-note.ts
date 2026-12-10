@@ -4,6 +4,7 @@ export {};
 import { invoke } from "@tauri-apps/api/core";
 import { currentMonitor, getCurrentWindow } from "@tauri-apps/api/window";
 import { applyTheme } from "./themes.ts";
+import { icon } from "./icons.ts";
 import type { Data } from "./types.ts";
 
 const params = new URLSearchParams(location.search);
@@ -25,8 +26,6 @@ async function setupNote(id: string): Promise<void> {
   titleEl = document.createElement("input");
   titleEl.className = "note-title-input";
   titleEl.placeholder = "标题";
-  titleEl.style.cssText =
-    "flex:1;min-width:0;background:transparent;border:none;outline:none;font-size:12px;font-weight:700;color:var(--note-text);padding:0;";
   let titleDirty = false;
   let bodyDirty = false;
   titleEl.addEventListener("input", () => {
@@ -60,9 +59,9 @@ async function setupNote(id: string): Promise<void> {
     wrap.style.opacity = Number.isFinite(opacity) ? String(Math.max(0, Math.min(1, opacity))) : "0.92";
   };
 
-  const pin = mkBtn("📌", "置顶", togglePin);
-  const cycle = mkBtn("🎨", "换色", cycleColor);
-  const close = mkBtn("✕", "隐藏", hide);
+  const pin = mkBtn(icon("pin", 14), "置顶", togglePin);
+  const cycle = mkBtn(icon("palette", 14), "换色", cycleColor);
+  const close = mkBtn(icon("close", 14), "隐藏", hide);
   bar.append(pin, cycle, close);
 
   wrap = document.createElement("div");
@@ -168,11 +167,12 @@ async function setupNote(id: string): Promise<void> {
   }
   (wrap as unknown as { _handlers: unknown })._handlers = { togglePin, cycleColor };
 
-  function mkBtn(text: string, title: string, fn: () => void): HTMLButtonElement {
+  function mkBtn(content: Node, title: string, fn: () => void): HTMLButtonElement {
     const b = document.createElement("button");
     b.className = "note-btn";
-    b.textContent = text;
+    b.append(content);
     b.title = title;
+    b.setAttribute("aria-label", title);
     b.addEventListener("click", (e) => {
       e.stopPropagation();
       fn();
