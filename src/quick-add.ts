@@ -34,6 +34,7 @@ const state: CaptureState = {
 };
 
 let lastSelectedDate = "";
+let draftRevision = 0;
 let mounted: {
   input: HTMLInputElement;
   time: HTMLInputElement;
@@ -60,6 +61,7 @@ function field(label: string, control: HTMLElement, wide = false): HTMLElement {
 export function focusCapture(time?: string): void {
   if (!mounted) return;
   if (time) {
+    draftRevision += 1;
     state.time = time;
     state.detailsOpen = true;
     mounted.details.hidden = false;
@@ -169,9 +171,13 @@ export function captureForm(opts: RenderOpts, selectedDate: string, projectMode:
     state.remindTime = remindTime.value;
   };
 
-  input.addEventListener("input", refreshParse);
+  input.addEventListener("input", () => {
+    draftRevision += 1;
+    refreshParse();
+  });
   for (const control of [date, time, kind, quadrant, project, priority, repeat, remindMode, remindTime]) {
     control.addEventListener("change", () => {
+      draftRevision += 1;
       syncState();
       syncKind();
     });
@@ -233,6 +239,7 @@ export function captureForm(opts: RenderOpts, selectedDate: string, projectMode:
     const goal = kind.value === "goal";
     const dateValue = parsed.date ? resolveDateToken(parsed.date, today) ?? date.value : date.value;
     const timeValue = parsed.start ? normalizeTime(parsed.start) ?? time.value : time.value;
+    const submittedRevision = draftRevision;
     const result = await opts.onCall(
       taskAddArgs(title, {
         kind: kind.value,
@@ -245,7 +252,7 @@ export function captureForm(opts: RenderOpts, selectedDate: string, projectMode:
         remind: goal ? undefined : remindMode.value === "off" ? "off" : remindMode.value === "custom" ? remindTime.value : undefined,
       }),
     );
-    if (!result.ok) return;
+    if (!result.ok || draftRevision !== submittedRevision) return;
     Object.assign(state, {
       title: "",
       date: "",
@@ -268,6 +275,8 @@ export function captureForm(opts: RenderOpts, selectedDate: string, projectMode:
     quadrant.value = "q2";
     syncKind();
     refreshParse();
+    // A data update may have replaced this form while the request was pending.
+    if (!form.isConnected) window.__dailyflow.rerender();
   });
 
   mounted = { input, time, details, more };
