@@ -11,6 +11,7 @@ mod model;
 mod store;
 mod timeparse;
 mod tray;
+mod widget_chat;
 mod windows;
 
 use std::path::PathBuf;
@@ -81,6 +82,7 @@ fn dirs_data_root() -> Option<PathBuf> {
 /// Tauri 正常 GUI 启动
 fn run_gui() {
     tauri::Builder::default()
+        .manage(widget_chat::Chat::default())
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             // 第二个实例启动：唤起主窗口
             if let Some(w) = app.get_webview_window("main") {
@@ -354,6 +356,10 @@ fn run_gui() {
             commands::fe_widget_set_pos,
             commands::fe_widget_pin,
             commands::fe_widget_close,
+            widget_chat::fe_chat_state,
+            widget_chat::fe_chat_send,
+            widget_chat::fe_chat_stop,
+            widget_chat::fe_chat_reset,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

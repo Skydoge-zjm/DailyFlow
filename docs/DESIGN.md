@@ -155,6 +155,14 @@ dailyflow.exe day today
 - 动画克制：完成划线 0.3s、列表项进出 0.2s、便签弹出 0.15s scale。
 - 圆角统一 10px，卡片阴影 `0 2px 12px rgba(0,0,0,.25)`。
 
+### 5.4 悬浮窗 Claude Code 对话
+
+- 悬浮窗保留待办列表布局。底部输入收到自然语言后展开为整窗对话，点顶部下箭头或按 Esc 折叠。
+- Claude Code CLI 由主应用进程在后台启动并恢复多轮会话。Claude 直接调用 PATH 上的 DailyFlow CLI，读写应用数据；GUI 沿用现有数据文件同步机制更新任务。
+- 受限会话仅开放 `dailyflow` Bash 工具，关闭 hook、MCP、插件和项目自动配置。会话和进程状态只在主应用运行期间保留，登录凭据由本机 Claude Code 管理。
+- 批量修改及删除先询问用户；确认后由 Claude 直接执行 CLI 命令。任务编辑和完成操作遵循 `skills/dailyflow-cli/SKILL.md`。
+- 实现位置为 `src/widget-chat.ts`、`src-tauri/src/widget_chat.rs` 及 `src-tauri/src/widget_chat/claude.rs`。
+
 ## 6. Rust 模块划分
 
 ```

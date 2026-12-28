@@ -1,5 +1,5 @@
 // 今日悬浮窗：URL ?view=widget
-// 一张缩略的时刻表：左栏时间、右栏标题，下面一行随时添加。
+// 一张缩略的时刻表，底部输入区展开为 Claude Code 对话。
 import { invoke } from "@tauri-apps/api/core";
 import { emitTo } from "@tauri-apps/api/event";
 import { currentMonitor, getCurrentWindow } from "@tauri-apps/api/window";
@@ -7,7 +7,7 @@ import { applyTheme } from "./themes.ts";
 import { el } from "./ui-shared.ts";
 import { icon } from "./icons.ts";
 import { addDays, todayStr, weekdayOf } from "./dates.ts";
-import { parseQuickAdd } from "./quick-parse.ts";
+import { widgetChat } from "./widget-chat.ts";
 import type { Data, Task } from "./types.ts";
 
 export {};
@@ -26,9 +26,7 @@ interface WidgetData {
 }
 
 let listEl: HTMLElement;
-let footEl: HTMLElement;
 let summaryEl: HTMLElement;
-let addInput: HTMLInputElement;
 let headSub: HTMLElement;
 let dateEl: HTMLElement;
 let pinButton: HTMLButtonElement | undefined;
@@ -164,19 +162,13 @@ function build() {
 
   listEl = el("div", { class: "widget-list" });
 
-  // 底部：快速添加 + 进度
-  footEl = el("div", { class: "w-foot" });
-  addInput = el("input", { type: "text", placeholder: "添加待办 · 明天 9:30 开会", "aria-label": "快速添加待办", autocomplete: "off" });
-  addInput.addEventListener("input", () => addInput.setCustomValidity(""));
-  addInput.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && !e.isComposing && e.keyCode !== 229) {
-      e.preventDefault();
-      void quickAdd();
-    }
-  });
-  const addBtn = el("button", { type: "button", title: "添加", "aria-label": "添加待办", onclick: () => void quickAdd() }, icon("plus", 16));
   summaryEl = el("div", { class: "w-summary" });
-  footEl.append(el("div", { class: "w-addrow" }, addInput, addBtn), summaryEl);
+  const chat = widgetChat({
+    background: [head, listEl, summaryEl],
+    onOpen: dismissTaskMenu,
+    onFinish: reload,
+  });
+  const footEl = el("div", { class: "w-foot" }, chat, summaryEl);
 
   const resize = el("div", { class: "widget-resize" });
   resize.addEventListener("mousedown", (e) => {
@@ -190,39 +182,6 @@ function build() {
   const nativeWindow = getCurrentWindow();
   void nativeWindow.onMoved(scheduleBoundsSave).catch(() => undefined);
   void nativeWindow.onResized(scheduleBoundsSave).catch(() => undefined);
-
-  async function quickAdd() {
-    const raw = addInput.value.trim();
-    if (!raw || saving) return;
-    const parsed = parseQuickAdd(raw);
-    if (!parsed.title) {
-      addInput.setCustomValidity("请输入待办内容");
-      addInput.reportValidity();
-      return;
-    }
-    const args = ["task", "add", parsed.title];
-    if (parsed.date) args.push("--date", parsed.date);
-    if (parsed.start) args.push("--start", parsed.start);
-
-    saving = true;
-    try {
-      const result = await invoke<{ ok: boolean; error?: string }>("fe_call", { args });
-      if (!result.ok) {
-        addInput.setCustomValidity(result.error || "添加失败，请检查输入");
-        addInput.reportValidity();
-        return;
-      }
-      addInput.value = "";
-      addInput.setCustomValidity("");
-    } catch {
-      addInput.setCustomValidity("添加失败，输入已保留，请重试");
-      addInput.reportValidity();
-      return;
-    } finally {
-      saving = false;
-    }
-    await reload();
-  }
 
   let boundsSaveTimer: number | undefined;
   let lastSavedBounds = "";
